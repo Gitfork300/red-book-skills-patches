@@ -21,6 +21,7 @@
 环境变量：
   XHS_FLOW_LOCK  队列锁文件路径（存在且 pid 活着 = 流程在跑），
                  默认 <workspace>/_xhs_publish.lock
+  XHS_INFLIGHT   当前队列状态；默认 <workspace>/.state/publish/inflight.json
 """
 import argparse
 import json
@@ -33,7 +34,22 @@ from datetime import datetime
 HERE = os.path.dirname(os.path.abspath(__file__))
 PATCH_ROOT = os.path.normpath(os.path.join(HERE, ".."))
 CHECK = os.path.join(HERE, "check_missing.py")
-INFLIGHT = os.path.join(PATCH_ROOT, "state", "inflight.json")
+PATCHES_ROOT = os.path.normpath(os.path.join(PATCH_ROOT, ".."))
+
+
+def _inflight_path() -> str:
+    import importlib.util
+
+    runtime_paths = os.path.join(PATCHES_ROOT, "tools", "runtime_paths.py")
+    spec = importlib.util.spec_from_file_location("_xhs_runtime_paths", runtime_paths)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"无法加载运行态路径配置：{runtime_paths}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.resolve_inflight()
+
+
+INFLIGHT = _inflight_path()
 
 WS_DEFAULT = os.environ.get("XHS_WORKSPACE") or "C:/xhs"
 FLOW_LOCK = os.environ.get("XHS_FLOW_LOCK") or os.path.join(WS_DEFAULT, "_xhs_publish.lock")

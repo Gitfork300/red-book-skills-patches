@@ -35,7 +35,7 @@
 
 环境变量：
   XHS_SKILL_DIR   运行层目录，默认本仓库 runtime/
-  XHS_CDP_HOST / XHS_CDP_PORT   默认 127.0.0.1 / 9222
+  XHS_CDP_HOST / XHS_CDP_PORT   默认 127.0.0.1 / <PORT_COMMENT>
 """
 from __future__ import annotations
 
@@ -47,6 +47,13 @@ import subprocess
 import sys
 import time
 from datetime import datetime, timedelta
+
+# 本地敏感值（端口）从工作区配置读取，skill 包内零硬编码端口。
+_HELPERS = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'core-overrides', 'overrides', 'scripts'))
+if _HELPERS not in sys.path:
+    sys.path.insert(0, _HELPERS)
+from local_values import port_comment
+
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PATCH_ROOT = os.path.normpath(os.path.join(HERE, ".."))          # <patch>/publish-loop-guard
@@ -61,7 +68,7 @@ SKILL_DIR = (
 SKILL_SCRIPTS = os.path.join(SKILL_DIR, "scripts")
 
 HOST = os.environ.get("XHS_CDP_HOST", "127.0.0.1")
-PORT = int(os.environ.get("XHS_CDP_PORT", "9222"))
+PORT = int(os.environ.get("XHS_CDP_PORT", port_comment()))
 
 PAGE_URL = "https://creator.xiaohongshu.com/new/note-manager?source=official"
 API_PATH = "/api/galaxy/v2/creator/note/user/posted"
@@ -257,7 +264,7 @@ def main() -> int:
 
     notes = fetch_all_notes(max_scrolls=args.max_scrolls)
     if not notes:
-        print("[list-all] !! 未取到任何笔记：确认 Chrome 在跑（9222）且登录有效", file=sys.stderr)
+        print("[list-all] !! 未取到任何笔记：确认 Chrome 在跑（<PORT_COMMENT>）且登录有效", file=sys.stderr)
         return 2
 
     if args.out:

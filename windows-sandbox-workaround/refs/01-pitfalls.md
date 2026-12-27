@@ -38,6 +38,26 @@ while True:
 
 判据：保活进程活着 → <PORT_COMMENT> 持续可用；进程一停 → Chrome 秒级消失。
 
+### 受限任务中的静默 `rc=5`（2026-12-27）
+
+本机安全策略可能拒绝从受管任务派生子进程：即使 `python -c` 也可能**无输出并以 `rc=5` 退出**。
+退出码 0、且收到预期探针哨兵，才算子进程能力可用；不能把空输出、缺进程或过期日志当成功。
+
+在启动可能派生进程的工作前，用同一解释器和同一执行上下文做最小探针：
+
+```powershell
+$probe = & $Python -c "print('probe-ok')" 2>&1
+$probeRc = $LASTEXITCODE
+if ($probeRc -ne 0 -or $probe -notcontains "probe-ok") {
+    Write-Error "子进程探针失败（rc=$probeRc）；停止本档，退出码 3"
+    exit 3
+}
+```
+
+- 探针失败时停止启动，不转用后台派生或 breakaway 进程；整条发布链在同一会话内串行直调。
+- 连续 **3 档**均无探针哨兵且静默 `rc=5` 时熔断，停止自动重试并登记环境阻断，等待人工处置。
+- 该探针仅证明当前上下文能启动该解释器，不代表 Chrome/CDP 已就绪；浏览器仍须按 HTTP 探针单独判活。
+
 ## 二、本机工具链的坑
 
 ### 1. 同一文件不要并行发多个 Edit —— 会静默丢失
@@ -55,7 +75,7 @@ export PATH="/c/Users/<user>/.workbuddy/binaries/PortableGit/versions/1.2.0/usr/
 ```
 
 三条配套铁律：
-1. shell 路径一律 POSIX `/c/Users/...`（用 `C:/` 会报 No such file）。
+1. shell 路径一律 POSIX `/c/Users/<user>/...`（用 `C:/` 会报 No such file）。
 2. `cd` 偶发失败 → 命令内全用绝对路径。
 3. `python.exe` 入参必须 `C:/`（收到 `/c/` 报 No such file）。
 

@@ -1,7 +1,7 @@
 ---
 name: daily-closeout-guard
 system: shared
-version: 1.4.1
+version: 1.4.3
 description: "日终收口清单：核进度、停进程移锁、清一次性自动化、回收泄漏页签、改状态与交接卡、写记忆、已知问题登记。标准≤30 分钟，加急≤5 分钟。触发词：收尾、落盘、日终收口。"
 patch_for: red-book-skills
 applies_to_main_version: ">=0.1.0"
@@ -54,13 +54,14 @@ created: 2026-10-15
 | --- | --- | --- | --- |
 | 1 | **核进度**：以权威 `_NNNN_pub_progress.json` 逐条看 `status`，断言 `published 数 == jobs 行数 - 标记行` | `__chain__ circuit_break` 是熔断**标记不算篇数**；禁用 `publish_log.json` 数条目（100 条环形缓冲） | 5 min |
 | 2 | **清进程/端口/残留 tab**：停当日 `_chain_*` / `_watchdog_*`，无 <PORT_PUBLISH>/<PORT_COMMENT> 监听、无 Chrome 残留；**跑 `core-overrides/helpers/tab_guard.py --apply` 回收泄漏 tab**（B-057；2026-10-25 起为双实例全局口径：<PORT_COMMENT>+<PORT_PUBLISH> 合计 ≥10 回收至 ≤9，<PORT_PUBLISH> 留最新 3/<PORT_COMMENT> 留最新 1，login 受保护） | **停链与移锁成对做**，否则 `chain_alive()` 因 `.hb` 尚新判「活」→ 最长 45 分钟不重拉（B-050）；只执行一次，禁宽匹配误杀重拉（B-051）。链中已由 `cdp_publish` 自动守卫，本步只是收口补清（旧脚本 `_clean_creator_tabs.py` 按前缀清空、必须停链后跑，已废弃） | 4 min |
+| 2b | **确保监控台黑框**：跑 `python _ensure_console.py`（cwd=xhs_publish）——**必须在第 2 步清进程之后**，否则刚拉起会被清掉。幂等：面板日志新鲜/进程在则跳过，否则 WMI 代生拉起。用户要「进度+浏览器守护合一黑框」免于对话框问进度；重复说收尾时同样跑，安全 | `_ensure_console.py` 双重判活（screen.log 8s 重绘新鲜度 + 进程命令行）；只托管 <PORT_COMMENT>，<PORT_PUBLISH> 归 guardian 不碰；加急模式也做（秒级） | 10 sec |
 | 3 | **清自动化**：当日创建的**一次性接力档全删**；长期 recurring（如每日 08:00 天气）保留 | 删前核对元数据是否已被改档；与用户在线操作并发时让位 | 3 min |
 | 4 | **归档锁**：陈旧 `.lock` / `.hb` **外移** `xhs_publish/_archived/locks_YYYYMMDD/`（只归位不删）；当日 `.hb` 留到次日作证据 | 铁律 9：整理只归位+去重+外移，不删 | 3 min |
 | 5 | **改文档**：`_publish_status_NNNN.md` 更新时间写最终落盘时间，**阻塞项段落须与当晚实际一致**；另出 `_REVIEW_NNNN.md` + `_NEXT_NNNN.md` 交接卡 | 10-13 曾出现傍晚阻塞描述与夜间已解决事实矛盾 | 6 min |
 | 6 | **写记忆**：当日 `.workbuddy/memory/YYYY-MM-DD.md` 追加收尾结论（篇数、遗留、事故号） | 别拖到次日（10-14 拖到 10-15 00:35，watchdog 空转 8 小时） | 3 min |
 | 7 | **已知问题复盘**：跑 `helpers/bug_ledger.py` 盘点台账 → **能修当场修**（≤2 项）→ 修不了的**新登记**并写进 `_NEXT_NNNN.md` | 见第三节；**加急也必做**（简版） | 5 min |
 
-**加急模式**：只做 1、2、3、5、7（第 7 步写简版：只登记不修），第 4、6 步在 `_NEXT_NNNN.md` 标注「转次日」，
+**加急模式**：只做 1、2、2b、3、5、7（第 7 步写简版：只登记不修），第 4、6 步在 `_NEXT_NNNN.md` 标注「转次日」，
 并在 `_publish_status_NNNN.md` 写一句「已加急收口」。目标 5 分钟内交付。
 
 ## 三、第 7 步 · 已知问题复盘与登记
@@ -70,10 +71,19 @@ created: 2026-10-15
 
 一句话版：跑 `helpers/bug_ledger.py` 盘点未闭环 → 能修的当场修（≤2 项，修完复跑校验）→ 修不了登记 `_BUGS.md` + `_NEXT_`。**加急也必做**（简版只登记）。
 
+**盘点脚本台账定位（用法）**：脚本默认优先读 `<工作区>/xhs_publish/_BUGS.md`（业务权威台账），
+回落 `<工作区>/_BUGS.md`（根目录历史副本，仅作证据保留，不参与盘点）。
+`--root <工作区根>` 与 `--root <工作区>/xhs_publish` 输出同一份未闭环清单；
+需强制指定某份台账时设环境变量 `XHS_BUG_LEDGER=<台账文件路径>`（最高优先）。
+修复上限、登记格式、闭环回写等其余细则仍见 [`refs/01-detail.md`](./refs/01-detail.md)。
+
 ## 四、兜底（必做，否则会漏收口）
 
 - **一次性自动化不得作为当日唯一收口手段**：它可能到点不触发（B-052，10-15 的 21:30 档未执行）。
   必须另有主进程日界（22:00）后巡检或独立 recurring 兜底。
+- 自动化创建/授权遵循 `topics/11-ops-playbook.md` F-2：固定入口、patch venv、captcha preflight、
+  先建 `_NEXT_<MMDD>.md` 再授权，排名文件不覆盖；收尾时核实并清除当日一次性档。
+- 收尾第 7 步还须提醒未闭环的 L1/L2 舆情事项（见 `comment-reply-guard` 铁律 39 / `comment-reply-guard/refs/06-rules-detail.md` §40）。
 - 收口完成后**口头回报三件事**：实际篇数 / 已停进程与已删自动化 / 遗留项编号。
 
 ## 五、不做什么
@@ -81,6 +91,9 @@ created: 2026-10-15
 - 不在收尾时**新增发布**（收口不是补量窗口；漏发按 `publish-loop-guard` 另走）。
 - 不在收尾时改业务规则；发现规则问题只登记。
 - 不删任何业务数据；锁与日志一律外移不删。
+- **不做历史清理**（7 天外文件/会话）：那是独立机制，走三区约定 `xhs_publish/_ZONE_CONVENTION.md`
+  （`_KEEP`/`_ACTIVE` 永不进入；`_cleanup_expired.py` 只扫 `_EXPIRED`）。每周日 22:30 自动化**只出标记报告**，
+  用户确认后手动 `--apply` 才外移回收站。收尾第 4 步只外移**当日锁**，两者不得混为一谈。
 
 ## 六、体系边界
 

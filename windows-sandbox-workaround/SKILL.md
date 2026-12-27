@@ -1,7 +1,7 @@
 ---
 name: windows-sandbox-workaround
 system: shared
-version: 1.7.0
+version: 1.7.1
 description: "Windows 沙箱与受限会话适配：Chrome 脱离 job object、进程探活、网络可达性排查、登录态与风控规则索引、无人值守巡检失败停止与新鲜度核验。触发词：Chrome 起不来、<PORT_COMMENT> 端口失效、登录态异常。"
 patch_for: red-book-skills
 applies_to_main_version: ">=0.1.0"
@@ -30,6 +30,7 @@ created: 2026-09-04
 10. **含 `()` 的路径偶发失败**（Write 会 EPERM 截断、Read/Glob 假报不存在）→ 原样重试一次，仍败换通道（heredoc / `%TEMP%` 中转 / PowerShell 落盘）。
 11. **无人值守巡检先探测预期 CDP HTTP 端点**；端口不可达则明确失败并停止，不得为巡检自动拉起新的 Chrome。
 12. 取数后的快照必须核对 `fetched_at` 确属本轮新取；时间戳缺失或过旧即视为取数失败，不得据此给出“无变化/无数据”结论。
+13. **受限环境子进程探针失败即停止**：静默 `rc=5` 不是成功；探针不通退出 `3`，详见 `refs/01-pitfalls.md`。
 
 ## 使用
 

@@ -51,17 +51,62 @@ class ToolGateTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "无法检查 Git"):
                 release.check_paths()
 
-    def test_release_gate_detects_machine_specific_paths(self):
+    def test_release_gate_allows_non_git_only_when_explicit(self):
+        # 2026-11-07：本机是手工复制的目录（无 .git），doctor 需要放行；
+        # 但默认形态（Git 侧公开发布）必须继续严格阻断。
+        with patch.object(release, "git", return_value=None):
+            with patch("sys.stdout", new_callable=io.StringIO) as stdout:
+                self.assertEqual(release.check_paths(allow_non_git=True), [])
+                self.assertIn("非 Git 部署", stdout.getvalue())
+            with self.assertRaisesRegex(RuntimeError, "无法检查 Git"):
+                release.check_paths()
+
+    def test_release_main_is_strict_by_default(self):
+        with patch.object(release, "git", return_value=None), \
+             patch.object(release, "check_files", return_value=([], 0)), \
+             patch("sys.stderr", new_callable=io.StringIO):
+            with patch("sys.argv", ["check_public_release.py", "--quiet"]):
+                self.assertEqual(release.main(), 2)
+            with patch("sys.argv", ["check_public_release.py", "--quiet", "--allow-non-git"]), \
+                 patch("sys.stdout", new_callable=io.StringIO):
+                self.assertEqual(release.main(), 0)
+
+    def test_doctor_passes_allow_non_git_to_release_gate(self):
+        seen = []
+
+        def fake_step(args, **kwargs):
+            seen.append([str(a) for a in args])
+            return 0, "ok"
+
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            (root / "INSTALL.md").write_text(
-                "Local interpreter: `C:\\Users\\PrivateUser\\Python\\python.exe`\n",
-                encoding="utf-8",
-            )
-            with patch.object(release, "ROOT", root):
-                findings, _ = release.check_files()
-        self.assertEqual(len(findings), 1)
-        self.assertIn("machine-specific path: INSTALL.md:1", findings[0])
+            (root / "HANDOVER.md").write_text("全量替换包 本地定制清单 升级记录表", encoding="utf-8")
+            with patch.object(doctor, "ROOT", root), \
+                 patch.object(doctor, "run_step", side_effect=fake_step), \
+                 patch("sys.argv", ["doctor", "--quick"]), \
+                 patch("sys.stdout", new_callable=io.StringIO):
+                doctor.main()
+        release_calls = [call for call in seen
+                         if any("check_public_release.py" in arg for arg in call)]
+        self.assertTrue(release_calls, "doctor 未调用发布安全门禁")
+        self.assertIn("--allow-non-git", release_calls[0])
+
+    def test_release_gate_detects_machine_specific_paths(self):
+        windows_path = "C:" + "\\Users\\" + "LegacyUser\\Python\\python.exe"
+        posix_path = "/c/" + "Users/" + "LegacyUser/Python/python.exe"
+        examples = (
+            f"Local interpreter: `{windows_path}`",
+            f"Local interpreter: `{posix_path}`",
+        )
+        for example in examples:
+            with self.subTest(path=example), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / "INSTALL.md").write_text(example + "\n", encoding="utf-8")
+                with patch.object(release, "ROOT", root), \
+                     patch.object(release, "git", return_value=None), \
+                     patch("sys.argv", ["check_public_release.py", "--allow-non-git"]), \
+                     patch("sys.stdout", new_callable=io.StringIO):
+                    self.assertEqual(release.main(), 1)
 
     def test_failed_cleanup_blocks_doctor(self):
         def fake_step(args, **kwargs):

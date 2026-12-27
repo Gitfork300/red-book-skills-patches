@@ -1,7 +1,7 @@
 {
   "name": "publish-preflight-guard",
   "system": "publish",
-  "version": "1.20.0",
+  "version": "1.20.1",
   "patch_for": "red-book-skills",
   "applies_to_main_version": ">=0.1.0",
   "priority": 25,

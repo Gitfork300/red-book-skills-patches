@@ -1,7 +1,7 @@
 ---
 name: core-overrides
 system: shared
-version: 1.5.4
+version: 1.5.6
 description: "bundled runtime 的权威覆盖层：apply/verify/status 三态管理，页签全局守卫（<PORT_COMMENT>+<PORT_PUBLISH> 合计≥10 回收至≤9）。改 runtime 必须走本 patch。触发词：apply 覆盖、DRIFTED、页签清理、tab 堆积。"
 patch_for: red-book-skills
 applies_to_main_version: ">=0.1.0"
@@ -161,6 +161,9 @@ python <patch>/core-overrides/helpers/tab_guard.py --port <PORT_COMMENT>        
 
 ## 修改记录
 
+- v1.5.6 (2026-12-27)：首次使用/升级前增加 Skill 宿主路径诊断；非 WorkBuddy 目录会先停止并引导企业 AI 修复。
+
+- v1.5.5 (2026-12-27)：补齐新机工作区初始化与准备引导；发布队列统一写入 runtime_paths 的规范 inflight 地址。
 - v1.5.4 (2026-11-06)：统一 A2 移植步骤并修正受管发布流程中的过期评级块要求。
 
 - v1.5.0 (2026-10-25) 页签守卫**升级为全局上限**（用户铁律「任何阶段浏览器页签 ≤10，避免卡顿」）：

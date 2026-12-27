@@ -1,7 +1,7 @@
 ---
 name: publish-loop-guard
 system: publish
-version: 1.13.3
+version: 1.13.5
 description: "「启动」触发自动检索发布与漏发复核、事件三道信号查重、长批次硬停止；「进度」触发标准进度报告。触发词：启动、查重、进度、漏发。"
 patch_for: red-book-skills
 applies_to_main_version: ">=0.1.0"
@@ -34,10 +34,12 @@ created: 2026-09-11
 | 9 | 逐篇回报 `note_id`，结束报总表 | — |
 
 **启动必做**（否则复核误判）：
-1. 把本次队列所有 key 写入 `state/inflight.json`
+1. 从 `tools/runtime_paths.py --json` 读取 `inflight` 字段，把本次队列所有 key 写入该路径（默认 `<WORKSPACE>/.state/publish/inflight.json`；`XHS_INFLIGHT` 可覆盖）。不要将可能指向旧址只读回退的 `inflight_in_use` 用作写入地址。
 2. 起后台看门狗 `helpers/watch_missing.py`
 
 **既有要求**：活动写明参与方式；标题说清内容、≤20 字；封面真实感照片优先、必带 AI 水印；只陈述事实、来源标注正文末尾；港澳台写「中国香港/中国澳门/中国台湾地区」。
+`XHS_INFLIGHT` 可显式覆盖路径；`runtime_paths.py` 在新址不存在时只读回退 `state/inflight.json` 旧址。
+看门狗和漏发复核共享该解析结果，新数据只写 `inflight` 字段对应的新址，不要在 skill 树内另建 inflight 副本。
 
 ### 选题查重（按事件，不按标题字面）
 
@@ -99,7 +101,7 @@ created: 2026-09-11
 
 | 步 | 动作 |
 | --- | --- |
-| 1 | 先写 key 进 `state/inflight.json`，再起看门狗（顺序不能反） |
+| 1 | 先写 key 进运行态解析出的 inflight 文件，再起看门狗（顺序不能反） |
 | 2 | 立即跑基线 `check_missing.py`，确认 `OK 无漏发` |
 | 3 | 起 `watch_missing.py --interval 1800` |
 | 4 | 见 `ALERT_MISSING` → **不是直接重发** |
@@ -109,7 +111,8 @@ created: 2026-09-11
 | 8 | 合规补发仍走 6~14 分钟随机间隔，记录 `note_id` |
 
 **复核范围（只查"这一批有没有漏"）**：稿件侧只扫最近 2~3 天（`--days 2`）；平台侧只读 note-manager 第一页（最新 10 条），不翻页、不切标签；状态侧只看「已发布/审核中/未通过」。
-**判定链**：稿件标题 → 与 `publish_log.json` 精确匹配 → 命中 = 已发；排除 inflight（在队）/ abandoned（作废）/ pending_pool（待发池）→ 剩余 = 疑似漏发；`--verify` 平台确认 = 真漏发。**在队不算漏发**——在跑篇目先写进 `inflight.json`。
+**判定链**：稿件标题 → 与 `publish_log.json` 精确匹配 → 命中 = 已发；排除 inflight（在队）/ abandoned（作废）/ pending_pool（待发池）→ 剩余 = 疑似漏发；`--verify` 平台确认 = 真漏发。**在队不算漏发**——在跑篇目先写进同一权威 inflight 文件。
+`_PREBUILD_<MMDD>.json` 只在对应 `_START_<MMDD>.json` 不存在时豁免；`_START` 出现后，预建 keys 必须参与漏发复核。
 
 **合规审计（独立一次性任务）**用 `list_all_notes.py`（全量清单+标题复扫），先标题后正文（读正文有风控额度）。
 
@@ -117,7 +120,8 @@ created: 2026-09-11
 
 | 文件 | 作用 | 谁维护 |
 | --- | --- | --- |
-| `state/inflight.json` | 当前队列在发/待发 key | 启动写入；**跑完必须清空** |
+| `<WORKSPACE>/.state/publish/inflight.json` | 当前队列在发/待发 key（`XHS_INFLIGHT` 可覆盖） | 启动写入；**跑完必须清空** |
+| `state/inflight.json` | 仅当新址不存在时供 `runtime_paths.py` 只读兼容回退 | 迁移旧状态；新队列不再写入 |
 | `state/abandoned.json` | `keys` 明确作废永不补发；`files` 不参与复核 | 口径变更/废弃修订稿时追加 |
 | `timeliness-window/state/pending_pool.json` | 时效/资格不合格待发池 | 复用 |
 

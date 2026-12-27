@@ -20,6 +20,7 @@
 <workspace>/.state/            ← XHS_STATE_ROOT，整棵树可在升级中被保留
 ├── publish/publish_log.json   ← 发布台账（唯一权威）
 ├── publish/.guard.lock        ← 间隔锁的承载文件（常驻，不删）
+├── publish/inflight.json      ← 当前发布队列（唯一权威，新版）
 ├── covers/qr_whitelist.json   ← 封面二维码白名单（业务状态）
 ├── cache/compatibility.json   ← 环境兼容缓存（路径存相对值）
 ├── pycache/                   ← 所有 __pycache__ 归集处（sys.pycache_prefix）
@@ -27,6 +28,7 @@
 ```
 
 覆盖优先级：显式环境变量 > `<workspace>/.state` > （只读）skill 内旧路径。
+旧 inflight 只在新址不存在时回退读取；新队列不得继续写入旧址。
 
 用法
 ----
@@ -48,12 +50,17 @@ import tempfile
 PATCHES_ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 # ── 工作区与状态根 ────────────────────────────────────────────────
+# 2026-11-07 澄清：`C:/xhs` 是**本机约定的缺省回落值**，不是不可覆盖的硬编码依赖。
+# 任何复刻/换机都必须显式设置 XHS_WORKSPACE（或 XHS_STATE_ROOT），否则会静默
+# 使用维护机的工作区路径。保留回落值是为了不破坏本机现有链（本机未设 XHS_* 环境变量），
+# 因此此处不改为自动探测；准确表述见 HANDOVER.md「脚本路径」一行。
 WORKSPACE = os.environ.get("XHS_WORKSPACE") or "C:/xhs"
 STATE_ROOT = os.environ.get("XHS_STATE_ROOT") or os.path.join(WORKSPACE, ".state")
 
 PUBLISH_DIR = os.path.join(STATE_ROOT, "publish")
 PUBLISH_LOG = os.environ.get("XHS_INTERVAL_LOG") or os.path.join(PUBLISH_DIR, "publish_log.json")
 GUARD_LOCK = os.environ.get("XHS_GUARD_LOCK") or os.path.join(PUBLISH_DIR, ".guard.lock")
+INFLIGHT_FILE = os.environ.get("XHS_INFLIGHT") or os.path.join(PUBLISH_DIR, "inflight.json")
 COVERS_DIR = os.path.join(STATE_ROOT, "covers")
 QR_WHITELIST = os.environ.get("XHS_QR_WHITELIST") or os.path.join(COVERS_DIR, "qr_whitelist.json")
 CACHE_DIR = os.path.join(STATE_ROOT, "cache")
@@ -65,6 +72,16 @@ TMP_DIR = os.environ.get("XHS_TMP_DIR") or os.path.join(STATE_ROOT, "tmp")
 LEGACY_PUBLISH_DIR = os.path.join(PATCHES_ROOT, "publish-interval-guard", "state")
 LEGACY_PUBLISH_LOG = os.path.join(LEGACY_PUBLISH_DIR, "publish_log.json")
 LEGACY_COMPAT_CACHE = os.path.join(PATCHES_ROOT, "state", "compatibility.json")
+LEGACY_INFLIGHT_FILE = os.path.join(
+    PATCHES_ROOT, "publish-loop-guard", "state", "inflight.json"
+)
+
+# ── DEV-02：tree 内活状态（被 .gitignore 排除，整包替换会丢）────────────
+# 这里**只登记路径**，绝不读取或复制内容：accounts.json 含登录凭据；
+# 丢 applied.json 会让 apply_overrides.py verify 假报 DRIFTED。
+# 路径与 tools/backup_snapshots.py 的 path-only sources 保持同源。
+CORE_APPLIED_STATE = os.path.join(PATCHES_ROOT, "core-overrides", "state", "applied.json")
+ACCOUNTS_FILE = os.path.join(PATCHES_ROOT, "runtime", "config", "accounts.json")
 
 
 def ensure_dirs() -> None:
@@ -96,6 +113,18 @@ def resolve_compat_cache() -> str:
     if os.path.exists(LEGACY_COMPAT_CACHE):
         return LEGACY_COMPAT_CACHE
     return COMPAT_CACHE
+
+
+def resolve_inflight() -> str:
+    """Resolve the one inflight source; prefer workspace state, then legacy tree state."""
+    override = os.environ.get("XHS_INFLIGHT")
+    if override:
+        return os.path.normpath(override)
+    if os.path.exists(INFLIGHT_FILE):
+        return INFLIGHT_FILE
+    if os.path.exists(LEGACY_INFLIGHT_FILE):
+        return LEGACY_INFLIGHT_FILE
+    return INFLIGHT_FILE
 
 
 def _migrate_file(src: str, dst: str) -> str:
@@ -135,6 +164,9 @@ def snapshot() -> dict:
         "publish_log": PUBLISH_LOG,
         "publish_log_in_use": resolve_publish_log(),
         "guard_lock": GUARD_LOCK,
+        "inflight": INFLIGHT_FILE,
+        "inflight_in_use": resolve_inflight(),
+        "legacy_inflight": LEGACY_INFLIGHT_FILE,
         "qr_whitelist": QR_WHITELIST,
         "compat_cache": COMPAT_CACHE,
         "compat_cache_in_use": resolve_compat_cache(),
@@ -142,6 +174,8 @@ def snapshot() -> dict:
         "tmp": TMP_DIR,
         "legacy_publish_log": LEGACY_PUBLISH_LOG,
         "legacy_compat_cache": LEGACY_COMPAT_CACHE,
+        "core_applied_state": CORE_APPLIED_STATE,
+        "accounts_file": ACCOUNTS_FILE,
     }
 
 

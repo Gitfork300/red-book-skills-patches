@@ -22,7 +22,10 @@ red-book-skills 定期版本备份（工作区真实快照，含未提交/未跟
     business-state/snapshots/<ts>_<fp16>/
         publish_log.json          业务台账（存在时）
         qr_whitelist.json         封面二维码白名单（存在时）
-        MANIFEST.json             来源路径与 SHA-256
+        MANIFEST.json             来源路径与 SHA-256；另登记 applied.json /
+                                  accounts.json 的路径（DEV-02，仅路径，不复制凭据内容）
+
+本工具不是完整容灾备份：不备份宿主侧计划任务定义或本地聊天记录；使用者需自行备份。
 
 去重：内容指纹（逐文件 sha256 聚合）与上次一致 → 不留新快照，直接跳过。
 轮转：只保留最近 --keep 个快照（默认 30），更旧的本工具自己删。
@@ -204,13 +207,28 @@ def business_state_sources():
         "XHS_QR_WHITELIST",
         os.path.join(state_root, "covers", "qr_whitelist.json"),
     )
-    return [("publish_log.json", publish_log), ("qr_whitelist.json", qr_whitelist)]
+    sources = [("publish_log.json", publish_log), ("qr_whitelist.json", qr_whitelist)]
+    # DEV-02：tree 内活状态纳入 sources，但只登记路径、不复制内容。
+    # 第三位 path_only=True 让 backup_business_state 仅写 MANIFEST 的 source 路径，
+    # 绝不 copy2 / 算 sha256 —— accounts.json 含登录凭据，applied.json 是本机会话态。
+    # 路径与 tools/runtime_paths.py 的 CORE_APPLIED_STATE / ACCOUNTS_FILE 同源
+    # （此处不 import runtime_paths：本模块被单测按文件路径单独加载，import 会破坏解析）。
+    sources.append(("applied.json",
+                    os.path.join(PATCH, "core-overrides", "state", "applied.json"), True))
+    sources.append(("accounts.json",
+                    os.path.join(PATCH, "runtime", "config", "accounts.json"), True))
+    return sources
 
 
 def backup_business_state(dest, sources=None):
     sources = business_state_sources() if sources is None else sources
-    available = [(name, path) for name, path in sources if os.path.isfile(path)]
-    missing = [name for name, path in sources if not os.path.isfile(path)]
+    # 兼容 2 元组 (name, path) 与 DEV-02 的 3 元组 (name, path, path_only)。
+    # path_only=True 的源只在 MANIFEST 登记路径（仅路径，不复制内容、不算 sha256）。
+    norm = [(s[0], s[1], bool(s[2]) if len(s) > 2 else False) for s in sources]
+    copy_sources = [(n, p) for n, p, po in norm if not po]
+    registered = [{"name": n, "source": os.path.abspath(p)} for n, p, po in norm if po]
+    available = [(name, path) for name, path in copy_sources if os.path.isfile(path)]
+    missing = [name for name, path in copy_sources if not os.path.isfile(path)]
     if not available:
         out("[state-skip] 未找到业务台账或白名单")
         return None
@@ -241,6 +259,8 @@ def backup_business_state(dest, sources=None):
             "created_at": datetime.now().astimezone().isoformat(),
             "files": manifest_files,
             "missing_optional_files": missing,
+            # DEV-02：仅登记路径，不复制凭据 / 会话态内容
+            "registered_paths_only": registered,
         })
         os.rename(stage_dir, snapshot_dir)
     except Exception:
@@ -391,6 +411,7 @@ Patch 的 `.venv/` 与 `core-overrides/state/backup/`（2026-10-07 起已移到
 `*.pyc/*.bak/*.swp`。
 `.git`、账号配置、Cookie、凭据、浏览器 profile 和各 `state/` 目录里的 JSON 不进入源码快照；
 发布台账及二维码白名单写到独立业务状态快照。该目录是明文且默认与源数据同机，不能代替异机/离线备份。
+宿主侧计划任务定义和本地聊天记录也不在本工具范围内，由使用者自行备份。
 
 ## 怎么恢复
 

@@ -53,6 +53,12 @@ metadata:
 4. 只给网页 URL → 先提取素材出草稿，**等用户确认**
 5. 信息不全 → 先补齐，**不要直接发布**
 
+## 首次使用与本机工作区准备
+
+- 每台机器使用自己的业务工作区：默认 `C:\xhs`，可用 `XHS_WORKSPACE` 指向该机器的其他本地目录；不得复制其他机器的工作区状态、账号或登录态。
+- 首次使用/升级时，先在 Skill 根目录运行 `tools/diagnose_install.py`，按脚本自身安装路径确认宿主目录；若发现 Doubao 或其他尚未适配的宿主，立即停止初始化，并把黑窗输出的修复提示词交给企业 AI。确认宿主兼容后再运行 `tools/init_runtime.py`；仅当 `<WORKSPACE>\.workbuddy\memory` 不存在时运行 `tools/init_workspace.py` 建立规则入口和空的 `xhs_publish/`。已有 memory 必须保留，不重建、不覆盖，先引导用户人工核对。
+- 随后运行 `tools/check_env.py --fix-hint` 和 `tools/doctor.py`，按输出引导用户完成 Chrome、运行依赖、端口等本机准备；登录时使用可见浏览器扫描二维码，登录使用者自己的账号。检查未就绪或用户尚未确认前，不启动发布/互动任务。
+
 ## 必做约束（铁律）
 
 - 发布前必须让用户确认最终标题、正文、图片/视频。
@@ -101,7 +107,7 @@ metadata:
 | 10 | 审核核验 | `verify-note --title` 返回 `found: true`（审核中/已发布均可） |
 | 11 | 记录间隔起点 | `record --note-id <id> --title "..."` |
 | 12 | 回执 | 回传 `note_id`、状态、配图路径、标题与正文路径 |
-| 13 | 30 分钟漏发复核 | 流程启动即挂 `watch_missing.py --interval 1800`；队列跑完**必须清空 `inflight.json`** |
+| 13 | 30 分钟漏发复核 | 流程启动即挂 `watch_missing.py --interval 1800`；队列跑完**必须清空当前解析的 `inflight.json`** |
 
 > 第 13 步看门狗报 `ALERT_MISSING` → **不得直接重发**，重过第 2/5/6 步，改稿后按间隔补发。
 
@@ -110,9 +116,9 @@ metadata:
 用户说「启动」（或「启动发布」「按流程启动」）时，不必再等补充指令：
 自动检索选题 → 过闸门（不合格进待发池**不写稿**）→ **按事件查重**
 （`publish-loop-guard/helpers/dup_check.py --title "..."`，rc=0 才继续）
-→ 写稿预检做封面 → 写入 `inflight.json` 并起 `watch_missing.py`
+→ 写稿预检做封面 → 从 `tools/runtime_paths.py --json` 的 `inflight` 字段取得当前写入地址（或使用已配置的 `XHS_INFLIGHT`），写入队列后起 `watch_missing.py`
 → 按 6~14 分钟间隔逐篇发布（`verify-note` 通过才计间隔）
-→ 逐篇回报 `note_id`，结束清空 `inflight.json`。详见 `publish-loop-guard/SKILL.md`。
+→ 逐篇回报 `note_id`，结束清空同一 `inflight` 文件。不得写入旧的 skill 树内路径，也不得把只读兼容字段 `inflight_in_use` 当作新写入地址。详见 `publish-loop-guard/SKILL.md`。
 
 ## 失败处理（要点）
 

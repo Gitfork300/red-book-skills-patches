@@ -37,12 +37,33 @@ for _stream in (sys.stdout, sys.stderr):
         pass
 
 ROOT = Path(__file__).resolve().parent.parent
+try:
+    from install_context import inspect_skill_root, repair_guidance
+except ModuleNotFoundError:
+    from tools.install_context import inspect_skill_root, repair_guidance
 
 # 端口约定（与 topics/ 文档里的占位符一致；本机实例请按实际情况覆盖）
 ENV_PORT_PUBLISH = "XHS_CDP_PORT_PUBLISH"   # 发布实例端口（文档占位 <PORT_PUBLISH>）
 ENV_PORT_COMMENT = "XHS_CDP_PORT_COMMENT"   # 评论实例端口（文档占位 <PORT_COMMENT>）
-DEFAULT_PORT_PUBLISH = 9333
-DEFAULT_PORT_COMMENT = 9222
+# 真实端口不随 skill 分发：从工作区本地配置读取，缺失时返回 None（体检查报 WARN）。
+_LOCAL_VALUES = os.path.normpath(os.path.join(os.path.dirname(__file__), '..', 'core-overrides', 'overrides', 'scripts'))
+if _LOCAL_VALUES not in sys.path:
+    sys.path.insert(0, _LOCAL_VALUES)
+
+
+def _local_port(key, env_name):
+    v = os.environ.get(env_name)
+    if v:
+        return int(v)
+    try:
+        from local_values import load as _load
+        return _load().get(key)
+    except Exception:
+        return None
+
+
+DEFAULT_PORT_PUBLISH = _local_port('port_publish', ENV_PORT_PUBLISH)
+DEFAULT_PORT_COMMENT = _local_port('port_comment', ENV_PORT_COMMENT)
 
 
 def _workspace_candidates() -> list[str]:
@@ -109,16 +130,25 @@ def check_venv() -> tuple[bool, str]:
 
 
 def check_workspace() -> tuple[bool, str]:
+    host = inspect_skill_root(ROOT)
+    if not host["supported"]:
+        return False, repair_guidance(host)
     env = os.environ.get("XHS_WORKSPACE")
     ws = _find_workspace()
     if ws:
         tag = "（环境变量 XHS_WORKSPACE）" if env else "（自动定位）"
-        return True, f"业务工作区 = {ws} {tag}"
+        warning = f"；{host['warning']}" if host["warning"] else ""
+        return True, f"业务工作区 = {ws} {tag}{warning}"
     hint = "设 `$env:XHS_WORKSPACE = \"<目录>\"`，或确保 `C:\\xhs\\.workbuddy\\memory\\MEMORY.md` 存在"
+    if host["warning"]:
+        hint += f"；{repair_guidance(host)}"
     return False, f"未定位到业务工作区 —— {hint}"
 
 
 def check_workspace_anchor() -> tuple[bool, str]:
+    host = inspect_skill_root(ROOT)
+    if not host["supported"]:
+        return True, "宿主目录不匹配，已跳过 WorkBuddy 工作区锚点检查"
     ws = _find_workspace()
     if not ws:
         return True, "（工作区未定位，跳过锚点检查）"
@@ -161,9 +191,9 @@ def check_ports() -> tuple[bool, str]:
     com = os.environ.get(ENV_PORT_COMMENT, str(DEFAULT_PORT_COMMENT))
     note = []
     if ENV_PORT_PUBLISH not in os.environ:
-        note.append(f"发布端口用默认 {DEFAULT_PORT_PUBLISH}（可设 {ENV_PORT_PUBLISH} 覆盖）")
+        note.append(f"发布端口取本地配置 {DEFAULT_PORT_PUBLISH}（可设 {ENV_PORT_PUBLISH} 覆盖）")
     if ENV_PORT_COMMENT not in os.environ:
-        note.append(f"评论端口用默认 {DEFAULT_PORT_COMMENT}（可设 {ENV_PORT_COMMENT} 覆盖）")
+        note.append(f"评论端口取本地配置 {DEFAULT_PORT_COMMENT}（可设 {ENV_PORT_COMMENT} 覆盖）")
     if note:
         return True, f"端口生效值 发布={pub} 评论={com}（" + "；".join(note) + "）"
     return True, f"端口生效值 发布={pub} 评论={com}"
@@ -212,6 +242,7 @@ def main() -> int:
                     print("  仅在 .venv 不存在时：py -3 tools\\setup_runtime.py")
                     print("  已有环境：保留并参阅 RUNTIME_SETUP.md 排查")
                 if any(r["id"] == "workspace" for r in missing):
+                    print("  & .\\.venv\\Scripts\\python.exe tools\\diagnose_install.py")
                     print('  $env:XHS_WORKSPACE = "C:\\xhs"   # 或你的业务工作区路径')
                 if any(r["id"] == "workspace-anchor" for r in missing):
                     print("  确保工作区含 .workbuddy\\memory\\MEMORY.md 与 xhs_publish\\")

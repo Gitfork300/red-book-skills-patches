@@ -26,7 +26,7 @@
       ]
     },
     "scripts/chrome_launcher.py": {
-      "note": "Windows 下让 Chrome 脱离父 job object，避免启动器退出后 9222 端口约 5 秒内死亡",
+      "note": "Windows 下让 Chrome 脱离父 job object，避免启动器退出后调试端口约 5 秒内死亡",
       "we_add": [
         "CREATE_BREAKAWAY_FROM_JOB",
         "popen_kwargs",

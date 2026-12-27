@@ -1,7 +1,7 @@
 ---
 name: publish-preflight-guard
 system: publish
-version: 1.20.0
+version: 1.20.1
 description: "发布前总检查与批量队列控制：资格 UNKNOWN 硬阻断、专题全名及有效期校验、非活动稿须声明 non_activity、必需标题与正文文件有效性。触发词：发布前检查、预检、preflight、批量队列。"
 patch_for: red-book-skills
 applies_to_main_version: ">=0.1.0"
@@ -79,7 +79,7 @@ python helpers/batch_preflight.py --notes xhs_publish/ai0912_notes.json
 ## 三、批量队列控制
 
 - 「启动」= 自动跑全流程 + 挂 30 分钟漏发复核（见 `publish-loop-guard`）。
-- 启动时先写 `publish-loop-guard/state/inflight.json` **再**起看门狗（顺序不能反）；跑完（无论成败）**必须清空 `inflight.json`**。
+- 启动时先把队列 keys 写入 `tools/runtime_paths.py --json` 的 `inflight` 字段所指路径（`XHS_INFLIGHT` 可覆盖），**再**起看门狗；不得写旧的 skill 树内路径。跑完（无论成败）**必须清空同一 `inflight.json`**。`inflight_in_use` 可能是旧址只读回退值，不能作为新写入地址。
 - 稿件在"发布那一刻"才被读取 → 改磁盘稿件对尚未发布的篇章有效；趁那一篇还在等间隔时改。
 - 稿件尚未真正发布时停队列是安全的；已发出去的那篇单独人工处理，**不要重发**。
 - 改批量脚本 `NOTES` 列表删已成功条目，避免重复发布。

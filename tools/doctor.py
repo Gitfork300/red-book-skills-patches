@@ -123,7 +123,11 @@ def main() -> int:
         add("unittest", "block", code, out)
 
     # 7. 敏感信息门禁
-    code, out = run_step([sys.executable, str(TOOLS / "check_public_release.py"), "--quiet"])
+    #    本机 skill 常是手工复制的目录（无 .git），此时 --allow-non-git 只跳过
+    #    tracked-path 检查，全树内容扫描照常；维护方把目录复制到 Git 仓库后，
+    #    必须不带该开关重跑一次门禁（见 UPGRADING.md「复制到 Git 处」）。
+    code, out = run_step([sys.executable, str(TOOLS / "check_public_release.py"),
+                          "--quiet", "--allow-non-git"])
     add("check_public_release", "block", code, out)
 
     # 8. 交接卡（HANDOVER.md）存在性与关键锚点
@@ -164,6 +168,11 @@ def main() -> int:
 
     print("=" * 62)
     print("red-book-skills-patch 体检")
+    if (ROOT / ".git").is_dir():
+        print("部署形态：Git 仓库（tracked-path 检查可完整执行）")
+    else:
+        print("部署形态：复制包（无 .git）—— 已跳过 tracked-path 检查，"
+              "复制到 Git 处后须重跑严格门禁")
     print("=" * 62)
     for step in steps:
         if step["ok"]:

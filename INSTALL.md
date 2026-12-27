@@ -7,6 +7,7 @@ A2 Fork 不参与日常运行；发现上游更新后须评估并移植适用的
 
 需要 Git、Python 3.10+（含 pip）及 Chrome/Chromium。首次安装必须从 GitHub 获取**完整仓库**；
 仅从 VS Code/Agent 加载 `SKILL.md` 或复制 Skill 展示目录，不能保证包含安装脚本、依赖清单和 runtime。
+默认工作区为当前机器自己的 `C:\xhs`；若需使用其他本地目录，应在运行初始化命令前设置 `XHS_WORKSPACE`。
 首次启动 setup 使用系统 Python；它会从仓库的 `requirements.txt` 创建本机 `.venv`。只有创建成功后才调用
 `.venv\Scripts\python.exe`：
 
@@ -33,6 +34,8 @@ if (-not (Test-Path $SkillPython)) {
 }
 & $SkillPython --version
 if ($LASTEXITCODE -ne 0) { throw "新建的虚拟环境解释器无法启动；停止安装并排查。" }
+& $SkillPython tools\diagnose_install.py
+if ($LASTEXITCODE -ne 0) { throw "宿主路径不兼容；按黑窗输出的提示词先完成 Skill 修复。" }
 & $SkillPython tools\init_runtime.py
 if ($LASTEXITCODE -ne 0) { throw "运行环境初始化失败。" }
 ```
@@ -45,9 +48,12 @@ setup 需要 Python 3.10+，安装 `requirements.txt` 中的 `requests`、`webso
 发布时另需本机安装 Chrome/Chromium。不要将登录态、账号配置或浏览器 Profile 放进 Git。
 setup 仅用于首次创建；已存在 `.venv` 时会拒绝修改。日常升级保留现有环境，维护方更新环境方案与
 必要时的安全迁移见 [`RUNTIME_SETUP.md`](./RUNTIME_SETUP.md#虚拟环境的来源与维护)。
-**更新已有安装时不得删除或整目录替换安装目录**：应在原路径更新 Git 跟踪文件，或使用明确排除
+**日常更新已有安装时不得删除或整目录替换安装目录**：应在原路径更新 Git 跟踪文件，或使用明确排除
 `.venv/` 的文件同步方式。推送到 GitHub 只更新仓库跟踪内容，不会上传或删除部署机器上的 `.venv/`；
-若部署工具会先清空目标目录，先停止并修改其行为，不能继续安装。
+若部署工具会先清空目标目录，先停止并修改其行为，不能作为日常升级继续安装。
+如果 Skill 故障且无法安全修复，允许从可信发布源重装 Skill；先保留本机 `C:\xhs`，然后按
+[`helpenvo.md`](./helpenvo.md) 重建环境、重新配置并扫码登录。宿主侧计划任务和本地聊天记录不随 Skill 包迁移，
+须由使用者自行备份；重装后检查计划任务是否仍指向正确的 Skill 路径。
 若 `py` 和 `python` 均不可用，先从 Python 官方安装 Python 3.10+（包含 pip）；安装完成后重新打开 PowerShell，
 回到仓库目录重跑 setup。不要尝试从 GitHub Skill 文件中下载 `.venv\Scripts`：虚拟环境是机器和路径相关产物，
 必须在目标机器本地创建。
@@ -56,7 +62,7 @@ setup 仅用于首次创建；已存在 `.venv` 时会拒绝修改。日常升�
 
 GitHub 上缺少 `.venv/` 不需要补传，也不影响安装。若本机已有仓库目录但其中没有 `.venv/`（例如新 clone），
 保留该目录及其业务数据，在仓库根目录按上面的首次安装步骤运行 setup；它只创建本机虚拟环境并安装仓库声明的依赖，
-随后再初始化运行态。不要为补 `.venv` 删除、重克隆或整目录替换已有目录。
+随后再初始化运行态。不要仅为补 `.venv` 删除、重克隆或整目录替换已有目录。
 若目录中有 `.venv/` 但解释器缺失或无法启动，setup 会拒绝覆盖；这属于已有环境故障，应先按
 [`RUNTIME_SETUP.md`](./RUNTIME_SETUP.md#虚拟环境的来源与维护) 备份并评估迁移，不能把它当作“环境不存在”直接重装。
 
@@ -75,11 +81,20 @@ $env:XHS_WORKSPACE = $workspaceRoot
 端口占位符只表示规则文本中的本机值。`XHS_CDP_PORT_PUBLISH` / `XHS_CDP_PORT_COMMENT` 供环境自检展示期望值，
 不是所有运行脚本通用的端口覆盖开关；请将实际端口配置到 Chrome 启动方式及所用命令支持的 `--port` 参数中。
 新安装后运行 `tools\check_env.py --fix-hint` 并按其输出完成自检。
+首次配置、缺少本机运行配置以及覆盖/重装时保留工作区的黑窗步骤见 [`helpenvo.md`](./helpenvo.md)。
+每台机器默认使用自己的本地 `C:\xhs` 工作区；若目录不存在，按首次安装流程初始化即可创建 `.state/` 和规则/稿件目录。需要改用其他本地位置时，先设置 `XHS_WORKSPACE`，再运行初始化命令。
 
-对于**全新**业务工作区，建立规则入口及空稿件目录（默认 `C:\xhs`）：
+对于**全新**业务工作区，建立规则入口及空稿件目录（默认 `C:\xhs`；每台机器各自本地使用）：
 
 ```powershell
-& $SkillPython tools\init_workspace.py
+$workspace = if ($env:XHS_WORKSPACE) { $env:XHS_WORKSPACE } else { "C:\xhs" }
+$memory = Join-Path $workspace ".workbuddy\memory"
+if (-not (Test-Path $memory)) {
+    & $SkillPython tools\init_workspace.py --workspace $workspace
+    if ($LASTEXITCODE -ne 0) { throw "工作区初始化失败；保留现有内容并检查错误。" }
+} else {
+    Write-Host "检测到已有工作区 memory，跳过初始化，不覆盖业务记忆。"
+}
 ```
 
 初始化只复制随 Skill 分发的强制规则、建立空 `xhs_publish/` 目录；不会搬迁每日选题、稿件、排名、
@@ -98,6 +113,12 @@ $env:XHS_WORKSPACE = $workspaceRoot
 
 审查 dry-run 和现存修改；`doctor.py` 会清理覆盖层生成物并可能应用覆盖层，只在确认其影响后运行：
 `& $SkillPython tools\doctor.py`。不得跳过阻断项。常见问题见 [`HELP.md`](./HELP.md)。
+首次安装和每次升级运行 `tools\ensure_compatible.py` 时，缺失的简易案例会安装到
+`<WORKSPACE>\.workbuddy\examples\red-book-skills-patch\`；只补缺失文件，不覆盖使用者已有的同名内容。
+`tools\diagnose_install.py` 根据 Skill 实际安装目录识别宿主；当前版本尚未适配 Doubao/其他宿主的目录约定，
+因此会在发现路径不匹配时阻止初始化和案例写入，并在黑窗展示 [`skill-repair-prompt.md`](./workspace_examples/skill-repair-prompt.md) 的企业 AI 修复提示词。
+首次业务操作前根据自检结果完成 Chrome、端口、账号和登录态准备，并确认 `doctor.py` 通过；
+使用者应在可见浏览器中扫描二维码登录自己的账号；准备未完成时停在引导阶段，不运行发布或互动流程。
 
 ## 日常调用
 
@@ -106,6 +127,8 @@ $env:XHS_WORKSPACE = $workspaceRoot
 ```powershell
 & $SkillPython tools\ensure_compatible.py
 ```
+
+兼容性门禁也会以“只补缺失、不覆盖”的方式安装本机简易案例，升级后无需手工复制示例文件。
 
 发布执行脚本的工作目录设为 `runtime/`，例如：
 

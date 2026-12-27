@@ -8,7 +8,7 @@
   1) 扫描稿件标题文件（*_title.txt / *_title_rev.txt）
   2) 与 publish_log.json 的标题精确匹配 —— 命中即视为已发
   3) 排除三类「本来就不该算漏发」的 key：
-     - state/inflight.json    当前队列在发 / 待发
+     - runtime_paths 解析的 inflight 文件    当前队列在发 / 待发
      - state/abandoned.json   明确作废、口径变更、不再发
      - timeliness-window/state/pending_pool.json  待发池（时效或资格不合格，故意压着）
   4) 剩下的即「疑似漏发」候选
@@ -21,7 +21,7 @@
   check_missing.py                     # 最近 2 天的稿件，不加浏览器
   check_missing.py --days 7            # 放宽到 7 天
   check_missing.py --keys ex0911_4,hk0911a_1   # 只查指定 key（队列场景最准）
-  check_missing.py --verify            # 对候选跑平台核验（需要 Chrome + 9222）
+  check_missing.py --verify            # 对候选跑平台核验（需要 Chrome + <PORT_COMMENT>）
   check_missing.py --json              # 机器可读
 
 范围口径（2026-09-11 定）：
@@ -37,10 +37,12 @@
   XHS_WORKSPACE      工作区根目录，默认 C:/xhs（换机器可用它覆盖）
   XHS_DRAFT_DIR      稿件目录，默认 <workspace>/xhs_publish
   XHS_INTERVAL_LOG   发布日志，默认 <patches>/publish-interval-guard/state/publish_log.json
+  XHS_INFLIGHT       当前队列状态，默认 <workspace>/.state/publish/inflight.json
   XHS_PENDING_POOL   待发池，默认 <patches>/timeliness-window/state/pending_pool.json
   XHS_SKILL_DIR      运行层目录（--verify 用），默认本仓库 runtime/
 """
 import argparse
+import glob
 import json
 import os
 import re
@@ -86,7 +88,19 @@ SKILL_DIR = (
     or os.path.join(PATCHES_ROOT, "runtime")
 )
 
-INFLIGHT = os.path.join(PATCH_ROOT, "state", "inflight.json")
+def _inflight_path() -> str:
+    import importlib.util
+
+    runtime_paths = os.path.join(PATCHES_ROOT, "tools", "runtime_paths.py")
+    spec = importlib.util.spec_from_file_location("_xhs_runtime_paths", runtime_paths)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"无法加载运行态路径配置：{runtime_paths}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.resolve_inflight()
+
+
+INFLIGHT = _inflight_path()
 ABANDONED = os.path.join(PATCH_ROOT, "state", "abandoned.json")
 
 TITLE_RE = re.compile(r"^(?P<key>.+?)_title(?:_rev)?\.txt$", re.IGNORECASE)
@@ -221,6 +235,16 @@ def run(scan_dir, days, keys, verify, verify_limit):
     published = _published_titles()
     inflight = _load_keys(INFLIGHT)
     abandoned = _load_keys_multi(ABANDONED, ["keys", "archived"])
+    # 预建仓（次日50%预建）：_PREBUILD_*.json 的 keys 是次日待发稿，不是今日漏发。
+    # 2026-11-30 用户裁定预建机制后新增，避免每天预建都被误报为漏发。
+    # 2026-12-27 修正：若该日已开工（_START_<tag>.json 存在），预建稿已转为当日实发队列，
+    # 不再豁免，须纳入漏发复核；否则提前起跑时这半批稿件会永久逃过 check_missing。
+    prebuild = set()
+    for _pf in glob.glob(os.path.join(scan_dir, "_PREBUILD_*.json")):
+        _m = re.search(r"_PREBUILD_(\d{4})\.json$", os.path.basename(_pf))
+        if _m and os.path.isfile(os.path.join(scan_dir, "_START_%s.json" % _m.group(1))):
+            continue
+        prebuild |= _load_keys(_pf)
     pool = _load_keys(POOL_PATH)
     # 待发池里 key 可能缺失（老条目），再按名字兜底
     pool_data = _read_json(POOL_PATH, {})
@@ -245,7 +269,9 @@ def run(scan_dir, days, keys, verify, verify_limit):
             reason = "abandoned"
         elif d["key"] in pool or _norm(d["title"]) in pool_titles:
             reason = "pending_pool"
-        if reason in ("published", "inflight", "abandoned", "pending_pool"):
+        elif d["key"] in prebuild:
+            reason = "prebuild"
+        if reason in ("published", "inflight", "abandoned", "pending_pool", "prebuild"):
             excluded.append(dict(d, why=reason))
         else:
             candidates.append(dict(d, why="NO_LOG"))
@@ -287,7 +313,7 @@ def main():
     ap.add_argument("--keys", default="",
                     help="只查这些 key，逗号分隔；给定后忽略 --days")
     ap.add_argument("--verify", action="store_true",
-                    help="对候选跑 verify-note（需 Chrome + 9222）")
+                    help="对候选跑 verify-note（需 Chrome + <PORT_COMMENT>）")
     ap.add_argument("--verify-limit", type=int, default=0)
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args()
@@ -313,7 +339,8 @@ def main():
             by_why.setdefault(e["why"], []).append(e["key"])
         for why, ks in sorted(by_why.items()):
             label = {"published": "已发", "inflight": "在队",
-                     "abandoned": "作废", "pending_pool": "待发池"}.get(why, why)
+                     "abandoned": "作废", "pending_pool": "待发池",
+                     "prebuild": "预建仓(次日)"}.get(why, why)
             print(f"[missing]   排除·{label}({len(ks)}): {', '.join(sorted(ks))}")
 
     if not result["candidates"]:

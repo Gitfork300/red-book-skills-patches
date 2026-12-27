@@ -9,7 +9,7 @@
   接口返回，所以流程是：list_all_notes.py 拿 token → 本脚本读正文。
 
 前置条件（缺一不可）：
-  1. Chrome 在跑（9222）且**创作者中心已登录**
+  1. Chrome 在跑（<PORT_COMMENT>）且**创作者中心已登录**
      —— 登录态一旦建立会落盘，重启 Chrome 仍有效（除非长期不用过期）
   2. 快照文件含 `xsec_token`（`list_all_notes.py --out` 产出的就有）
 
@@ -60,6 +60,12 @@ import urllib.parse
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# 本地敏感值（端口）从工作区配置读取，skill 包内零硬编码端口。
+_LOCAL_VALUES = os.path.normpath(os.path.join(HERE, '..', '..', 'core-overrides', 'overrides', 'scripts'))
+if _LOCAL_VALUES not in sys.path:
+    sys.path.insert(0, _LOCAL_VALUES)
+from local_values import port_comment
+
 PATCH_ROOT = os.path.normpath(os.path.join(HERE, ".."))
 PATCHES_ROOT = os.path.normpath(os.path.join(PATCH_ROOT, ".."))
 SKILLS_ROOT = os.path.normpath(os.path.join(PATCHES_ROOT, ".."))
@@ -70,7 +76,7 @@ SKILL_DIR = (
 )
 
 HOST = os.environ.get("XHS_CDP_HOST", "127.0.0.1")
-PORT = int(os.environ.get("XHS_CDP_PORT", "9222"))
+PORT = int(os.environ.get("XHS_CDP_PORT", port_comment()))
 CDP = f"http://{HOST}:{PORT}"
 
 CHECK_WORDING = os.path.join(PATCHES_ROOT, "safe-wording-guard", "helpers", "check_wording.py")

@@ -63,6 +63,8 @@ from typing import Any
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
+# 本地敏感值（端口等）不随 skill 分发；从工作区配置读取，skill 包内零硬编码端口。
+from local_values import port_comment, port_publish
 
 # Ensure UTF-8 output on Windows consoles
 if sys.platform == "win32":
@@ -95,7 +97,7 @@ from run_lock import SingleInstanceError, single_instance
 # ---------------------------------------------------------------------------
 
 CDP_HOST = "127.0.0.1"
-CDP_PORT = 9222
+CDP_PORT = port_comment()  # 评论实例默认端口；发布链经 --port 覆盖为 port_publish()
 
 # Xiaohongshu URLs
 XHS_CREATOR_URL = "https://creator.xiaohongshu.com/publish/publish?source=official"
@@ -538,13 +540,14 @@ class XiaohongshuPublisher:
 
     # --- 页签守卫（B-057；2026-10-25 升级为全局上限）--------------------
     # 用户铁律（2026-10-25）：「任何阶段的浏览器页签都不要超过 10，避免卡顿」。
-    # 旧版只卡单实例 10 个：两个实例（9222 评论 / 9333 发布）合计仍可到 20。
-    TAB_GUARD_MAX = 10          # 全局 page tab 上限（9222 + 9333 合计，任何阶段）
+    # 旧版只卡单实例 10 个：评论 + 发布两实例合计仍可到 20。
+    TAB_GUARD_MAX = 10          # 全局 page tab 上限（评论 + 发布合计，任何阶段）
     TAB_GUARD_KEEP_AFTER = 9    # 回收后总量（给即将新建的这个 tab 留 1 个余量）
-    TAB_GUARD_PORTS = (9222, 9333)   # 评论实例 + 发布实例（+ 自身端口若不在表内）
+    _pub_port, _com_port = port_publish(), port_comment()
+    TAB_GUARD_PORTS = (_com_port, _pub_port)   # 评论实例 + 发布实例（+ 自身端口若不在表内）
     TAB_GUARD_KEEP_NEWEST = {
-        9333: 3,                # 发布实例：最新 2-3 个可能是发布/verify 在用的 tab
-        9222: 1,                # 评论实例：留 1 个（notification 着陆页）
+        _pub_port: 3,           # 发布实例：最新 2-3 个可能是发布/verify 在用的 tab
+        _com_port: 1,           # 评论实例：留 1 个（notification 着陆页）
     }
     TAB_GUARD_PROTECTED = (
         "https://creator.xiaohongshu.com/login",   # 可能正用于人工扫码
@@ -554,7 +557,7 @@ class XiaohongshuPublisher:
                     protect_prefix: str = "") -> None:
         """全局页签守卫：任一实例新建 tab 前，合计达到 TAB_GUARD_MAX 即回收最旧页。
 
-        - 统计范围：TAB_GUARD_PORTS（9222 评论 + 9333 发布）+ 自身端口；
+        - 统计范围：TAB_GUARD_PORTS（<PORT_COMMENT> 评论 + <PORT_PUBLISH> 发布）+ 自身端口；
         - 触发时机：合计 ≥ TAB_GUARD_MAX（新建前），回收至 ≤ TAB_GUARD_KEEP_AFTER，
           保证新建后全局仍 ≤ 10；
         - 回收顺序：各实例 `/json` 顺序即创建顺序（最早在前），只回收每实例
@@ -652,7 +655,7 @@ class XiaohongshuPublisher:
         # 页签守卫（B-057 根治；2026-10-25 升级为全局上限）：
         # 本函数每次发布都 PUT /json/new 建新 tab 却从不关闭，历史上一天堆 30+ 个
         # page tab，吃内存并助推 Chrome 崩溃（B-056）。
-        # 现口径（用户铁律）：任何阶段 9222+9333 全局 page tab ≤ 10，
+        # 现口径（用户铁律）：任何阶段 评论+发布全局 page tab ≤ 10，
         # 新建前合计达标即回收最旧残留页（发布实例留最新 3、评论实例留最新 1）。
         # B-108：本轮要复用的目标页必须免回收（否则会连到刚被关掉的页）。
         self._guard_tabs(pages, protect_prefix=target_url_prefix)

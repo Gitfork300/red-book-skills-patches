@@ -112,13 +112,14 @@ scripts/cdp_publish.py publish --title "..." --content-file <正文> --images <�
 
 - **流程一旦启动**（批量排队 / 连续发布 / 用户说「启动」），就要挂上看门狗：
   `helpers/watch_missing.py --interval 1800` —— 每 30 分钟复核一次历史文章是否已发。
-- 启动时把本次队列所有 key 写入 `publish-loop-guard/state/inflight.json`
-  （**在队的不算漏发**）。
+- 启动时读取 `tools/runtime_paths.py --json` 的 `inflight` 字段（或使用配置的 `XHS_INFLIGHT`），
+  把本次队列所有 key 写入该文件（**在队的不算漏发**）。不得写旧的
+  `publish-loop-guard/state/inflight.json`；它只供新址不存在时只读兼容。
 - 看门狗报 `ALERT_MISSING` / `check_missing.py` 退出码 1 → **不得直接重发**：
   重新过第 2 步时效/资格/配额、第 5 步用词字数、第 6 步封面；
   稿件不符合现行要求就**改稿**，合规后按 6~14 分钟随机间隔补发；
   时效或资格已不合格的登记 `pending_pool.json`。
-- 队列跑完（无论成败）必须**清空 `inflight.json`**，否则漏发复核永久失效。
+- 队列跑完（无论成败）必须**清空同一解析地址的 `inflight.json`**，否则漏发复核永久失效。
 
 ---
 

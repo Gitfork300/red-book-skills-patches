@@ -1,6 +1,8 @@
 # 常见问题（HELP）
 
 > 本文件覆盖安装、变量、工作区、登录态、门禁等最常见的问题，自助排查。
+> 首次环境设置、覆盖安装和保留 `C:\xhs` 的步骤见 [`helpenvo.md`](./helpenvo.md)。
+> 已知问题的操作/修复指引索引见 [`help/README.md`](./help/README.md)。
 > 排查前先跑一次环境自检，能定位大多数「变量未设置 / 依赖缺失」问题：
 
 ```powershell
@@ -8,6 +10,7 @@
 ```
 
 退出码 0 = 全部就绪；1 = 有缺失（会逐项列出缺什么、怎么补）。
+首次初始化前先运行 `tools\diagnose_install.py`；若 Skill 安装在 Doubao 或其他非兼容目录，黑窗会阻止写入并打印可交给企业 AI 的路径修复提示词。
 
 ---
 
@@ -28,8 +31,17 @@ $SkillPython = Join-Path (Get-Location) ".venv\Scripts\python.exe"
 if (-not (Test-Path $SkillPython)) { throw "未生成本机虚拟环境解释器" }
 & $SkillPython --version
 if ($LASTEXITCODE -ne 0) { throw "本机虚拟环境解释器无法启动" }
+& $SkillPython tools\diagnose_install.py
+if ($LASTEXITCODE -ne 0) { throw "宿主路径不兼容；按黑窗输出的提示词先完成 Skill 修复。" }
 & $SkillPython tools\init_runtime.py
-& $SkillPython tools\init_workspace.py # 仅新工作区；已有 memory 则拒绝覆盖
+$workspace = if ($env:XHS_WORKSPACE) { $env:XHS_WORKSPACE } else { "C:\xhs" }
+$memory = Join-Path $workspace ".workbuddy\memory"
+if (-not (Test-Path $memory)) {
+    & $SkillPython tools\init_workspace.py --workspace $workspace
+    if ($LASTEXITCODE -ne 0) { throw "工作区初始化失败；检查错误并保留现有内容。" }
+} else {
+    Write-Host "检测到已有 memory 目录，跳过初始化，不覆盖业务记忆。"
+}
 & $SkillPython tools\check_env.py --fix-hint
 ```
 
@@ -84,10 +96,28 @@ $env:XHS_WORKSPACE = "D:\your-workspace"
 这两个环境变量供 `check_env.py` 显示本机期望值；它们**不会自动改写所有运行脚本或 Chrome 启动配置**。
 运行时仍以实际启动的浏览器端口和对应命令的 `--port` 参数为准。若使用非默认端口，先在本机 Chrome 启动配置中设置，再将该值传给支持 `--port` 的命令并运行环境自检；不要仅设置自检变量后就假定已完成重配置。
 
+### Q：`doctor.py` 报 `check_public_release` FAIL「无法检查 Git 已跟踪文件」？
+
+本机 skill 目录常是**逐文件复制**出来的，没有 `.git`；门禁的 tracked-path 检查依赖 `git ls-files`，
+没有仓库就会失败。1.3.10 起 `doctor.py` 自动带 `--allow-non-git`：跳过 tracked-path 检查，
+但**全树内容扫描（凭据、机器专属路径）照常执行**，体检结论会标注「复制包（无 .git）」。
+
+手工调用时：
+
+```powershell
+.\.venv\Scripts\python.exe tools\check_public_release.py --allow-non-git   # 仅本机
+```
+
+**把目录复制到 Git 处发布之前，必须不带该开关重跑一次**（`python tools\check_public_release.py`），
+此时无 `.git` 返回 exit 2 是正确阻断，不要加开关绕过。详见 `UPGRADING.md`「手工复制到 Git 处」。
+另外：`update-checker` 不检查本 skill 自身仓库的新版本，升级前需人工 `git ls-remote` 核对。
+
 ### Q：换机器 / 换位置后怎么保证行为一致？
 
 全新工作区运行 `tools\init_workspace.py`，已有业务资料须逐项核对后安全迁移；
-不要整目录复制。凭据、锁和浏览器 Profile 禁止跨设备复制；历史台账如需延续，须先停发布进程并核对冲突。
+不要整目录复制。首次安装/升级运行 `tools\ensure_compatible.py` 会补齐本机非敏感简易案例，但不覆盖同名文件。
+首次登录使用可见浏览器扫描二维码登录使用者自己的账号；凭据、锁和浏览器 Profile 禁止跨设备复制；
+历史台账如需延续，须先停发布进程并核对冲突。
 
 ---
 

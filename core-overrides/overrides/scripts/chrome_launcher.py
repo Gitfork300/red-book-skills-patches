@@ -17,7 +17,26 @@ import socket
 import subprocess
 from typing import Optional
 
-CDP_PORT = 9222
+# 本地敏感值（端口）从工作区配置读取，skill 包内零硬编码端口。
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPT_DIR)
+from local_values import port_comment, profile_dir
+
+CDP_PORT = port_comment()
+
+
+def _profile_dir_for(account: str | None) -> str:
+    """Chrome profile 路径：优先本地配置（敏感路径不随 skill 分发），回退 account_manager。"""
+    try:
+        return profile_dir(account or "default")
+    except Exception:
+        try:
+            from account_manager import get_profile_dir
+            return get_profile_dir(account)
+        except ImportError:
+            local_app_data = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+            return os.path.join(local_app_data, "Google", "Chrome", PROFILE_DIR_NAME)
 PROFILE_DIR_NAME = "XiaohongshuProfile"
 STARTUP_TIMEOUT = 15  # seconds to wait for Chrome to start
 
@@ -86,15 +105,7 @@ def get_user_data_dir(account: Optional[str] = None) -> str:
     Returns:
         Path to the Chrome user-data-dir for this account.
     """
-    try:
-        from account_manager import get_profile_dir
-        return get_profile_dir(account)
-    except ImportError:
-        # Fallback if account_manager not available
-        local_app_data = os.environ.get("LOCALAPPDATA", "")
-        if not local_app_data:
-            local_app_data = os.path.expanduser("~")
-        return os.path.join(local_app_data, "Google", "Chrome", PROFILE_DIR_NAME)
+    return _profile_dir_for(account)
 
 
 def is_port_open(port: int, host: str = "127.0.0.1") -> bool:
@@ -173,7 +184,7 @@ def launch_chrome(
     # NOTE: this sandbox is a job object — DETACHED_PROCESS | NEW_PROCESS_GROUP
     # alone is not enough. We also need CREATE_BREAKAWAY_FROM_JOB to step out
     # of the parent job, plus CREATE_NO_WINDOW to avoid inheriting the parent's
-    # console. Without all three, 9222 dies within ~5s of launcher exit.
+    # console. Without all three, the debug port dies within ~5s of launcher exit.
     popen_kwargs = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
     if sys.platform == "win32":
         DETACHED_PROCESS = 0x00000008

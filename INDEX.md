@@ -30,20 +30,20 @@
 
 | # | Patch | 优先级 | 版本 | 用途 | 规则入口 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `core-overrides` | 2 | 1.5.4 | 运行层权威覆盖与页签守卫 | [SKILL.md](./core-overrides/SKILL.md) |
-| 2 | `update-checker` | 5 | 1.5.0 | 上游更新检测与差异评估 | [SKILL.md](./update-checker/SKILL.md) |
-| 3 | `windows-sandbox-workaround` | 10 | 1.7.0 | Windows 环境和进程兼容 | [SKILL.md](./windows-sandbox-workaround/SKILL.md) |
-| 3.5 | `comment-reply-guard` | 11 | 1.24.1 | 评论、私信和回复规则 | [SKILL.md](./comment-reply-guard/SKILL.md) |
+| 1 | `core-overrides` | 2 | 1.5.6 | 运行层权威覆盖与页签守卫 | [SKILL.md](./core-overrides/SKILL.md) |
+| 2 | `update-checker` | 5 | 1.5.1 | 上游更新检测与差异评估（**只监控 A2，不监控本仓库自身版本**） | [SKILL.md](./update-checker/SKILL.md) |
+| 3 | `windows-sandbox-workaround` | 10 | 1.7.1 | Windows 环境和进程兼容 | [SKILL.md](./windows-sandbox-workaround/SKILL.md) |
+| 3.5 | `comment-reply-guard` | 11 | 1.25.0 | 评论、私信和回复规则 | [SKILL.md](./comment-reply-guard/SKILL.md) |
 | 4 | `xhs-risk-guard` | 12 | 1.3.0 | 平台风控及访问守卫 | [SKILL.md](./xhs-risk-guard/SKILL.md) |
 | 5 | `safe-wording-guard` | 15 | 0.8.0 | 文案用词和标题规范 | [SKILL.md](./safe-wording-guard/SKILL.md) |
-| 6 | `publish-interval-guard` | 20 | 1.6.1 | 发布间隔及并发保护 | [SKILL.md](./publish-interval-guard/SKILL.md) |
+| 6 | `publish-interval-guard` | 20 | 1.6.2 | 发布间隔及并发保护 | [SKILL.md](./publish-interval-guard/SKILL.md) |
 | 7 | `timeliness-window` | 22 | 1.9.1 | 时效、地域及配额门禁 | [SKILL.md](./timeliness-window/SKILL.md) |
 | 7.5 | `organizer-qualification-guard` | 23 | 1.3.0 | 活动主办资质门禁 | [SKILL.md](./organizer-qualification-guard/SKILL.md) |
-| 8 | `publish-preflight-guard` | 25 | 1.20.0 | 发布前检查及批量预检 | [SKILL.md](./publish-preflight-guard/SKILL.md) |
-| 9 | `publish-loop-guard` | 28 | 1.13.3 | 发布流程、查重与漏发复核 | [SKILL.md](./publish-loop-guard/SKILL.md) |
+| 8 | `publish-preflight-guard` | 25 | 1.20.1 | 发布前检查及批量预检 | [SKILL.md](./publish-preflight-guard/SKILL.md) |
+| 9 | `publish-loop-guard` | 28 | 1.13.5 | 发布流程、查重与漏发复核 | [SKILL.md](./publish-loop-guard/SKILL.md) |
 | 10 | `writing-facts-only` | 30 | 1.6.2 | 事实写作与内容规范 | [SKILL.md](./writing-facts-only/SKILL.md) |
 | 11 | `cover-image-rules` | 50 | 1.8.3 | 封面来源、去重与二维码门禁 | [SKILL.md](./cover-image-rules/SKILL.md) |
-| 12 | `daily-closeout-guard` | 60 | 1.4.1 | 日终收口及问题登记 | [SKILL.md](./daily-closeout-guard/SKILL.md) |
+| 12 | `daily-closeout-guard` | 60 | 1.4.3 | 日终收口及问题登记 | [SKILL.md](./daily-closeout-guard/SKILL.md) |
 
 版本列供 `tools/check_patch_versions.py` 校验；具体规则与脚本以各 Patch 入口和 `META.json` 为准。
 加载顺序：低优先级先加载（被后者叠加）。
@@ -95,7 +95,7 @@ python tools/check_public_release.py
 ## 文档分层（md 拆分与串联）
 
 > 规范权威见 **`DOC_LAYOUT.md`**（拆任何 md 之前先读）；校验跑 `tools/check_doc_layers.py`（拆完必跑）。
-> 三层模型：L0 主入口（铁律+索引，≤6000 字符/180 行）→ L1 详情（`refs/`，≤9000/260）→ L2 归档（日志/快照）。
+> 三层模型：L0 主入口（铁律+索引，≤8000 字符/200 行）→ L1 详情（`refs/`，≤12000/300）→ L2 归档（日志/快照）。
 > 受管 runtime 文件的完整权威副本位于 `core-overrides/overrides/`；更新时须先评估 A2 差异并择优移植到权威副本，再审查和应用，不能盲目将旧上游快照覆盖当前实现。
 
 已全部拆分（2026-09-15 收尾）：

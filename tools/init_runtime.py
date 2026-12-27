@@ -8,6 +8,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
+from install_context import require_supported_host
+
 RUNTIME_DIRS = (
     "runtime/config",
     "runtime/tmp",
@@ -23,6 +25,13 @@ RUNTIME_DIRS = (
 
 
 def main() -> int:
+    try:
+        context = require_supported_host(ROOT)
+    except RuntimeError as exc:
+        print(f"FAIL {exc}", file=sys.stderr)
+        return 2
+    if context["warning"]:
+        print(f"WARN {context['warning']}", file=sys.stderr)
     for relative in RUNTIME_DIRS:
         (ROOT / relative).mkdir(parents=True, exist_ok=True)
     # 运行态（台账/锁/缓存/pycache/tmp）在工作区 .state 下，不在本树 —— 见 tools/runtime_paths.py

@@ -3,30 +3,39 @@
 > read_when: 整理工作区、归档老批次、判断什么该删时
 > 本文件是 `MEMORY.md` 第 9 节的展开。**结论以主文件为准**。
 
-## 必删
+## 🔴 三区存放约定（2026-11-27 定，覆盖下方旧口径）
 
-- 0 KB 探活残留
-- 临时放大图
-- 预检 txt
-- 过时脚本
+> **删除范围靠文件夹物理隔离，不靠每次删除时判断。** 文件在**存放时**按约定归位，清理器只能进入 `_EXPIRED`。
 
-## 归档（不要删）
+| 区 | 职责 | 清理器能否进入 |
+|---|---|---|
+| 根目录 | 框架脚本 + 无日期戳配置（保留相对引用，防断链） | ❌ 永不 |
+| `_KEEP/` | 被引用资产 `_REFERENCED/`、bug 台账、升级/变更记录、规则 | ❌ 永不 |
+| `_ACTIVE/` | 7 天内活跃产物，按 `YYYY-MM-DD/` 分 | ❌ 永不 |
+| `_EXPIRED/` | 7 天外无关联历史，按 `YYYY-MM-DD/` 分 | ✅ **唯一可清理区** |
 
-| 内容 | 去向 |
-| --- | --- |
-| 老批次脚本 | `_archived_batches/` |
-| 未用封面 | `xhs_publish/_unused_covers/` |
+- 权威约定：`xhs_publish/_ZONE_CONVENTION.md`；归位器 `_organize_zones.py`，清理器 `_cleanup_expired.py`（旧的 `_auto_cleanup_7d.py` 已弃用）。
+- **关联保护在归位时做**：近 7 天活跃文件（`_BUGS.md`、memory 日志、规则文档）里被提及的旧文件 → `_KEEP/_REFERENCED/<日期>/`，来源记入 `_KEEP/_REFERENCED_INDEX.md`。
+- **两步流程永远分开**：① `--dry-run` 出 `_EXPIRED_CLEAN_LOG_<MMDD>.md` 标记报告（零改动）→ ② 用户确认后 `--apply` 才移入系统回收站（可原样移回）。**绝不硬删、绝不碰会话库**。
+- 🔴 **三类白名单永久保护（2026-11-27 用户裁定，覆盖日期判断）**：**日志 / 升级记录 / 日常 bugs 日志永不清理**。
+  - 共用判据 `xhs_publish/_protect_patterns.py`：`LOG`（`*.log`、`*_publish_log*`）、`UPGRADE`（`*_patch_*`、`*_fix_*`、`upgrade`/`changelog`/`migration`/`rq_update`/`_update_`）、`BUGS`（`*_BUGS*`、`*bug_ledger*`）。
+  - 归位时命中 → `_KEEP/_PROTECTED/<类别>/<日期>/`；清理器 `_cleanup_expired.py` 在 apply 前**再扫一遍 `_EXPIRED` 把漏网的命中文件上提**，再清剩余——即使混入 `_EXPIRED` 也不会被清。
+- 长期资产**永久白名单**（不随 7 天窗口滚动）：`_BUGS.md`、`CHANGELOG.md`、`_SKILL_OPT_BACKLOG.md`、`_NIGHT_OPTIMIZE_TODO.md`、`_fix_changelog_order.py`、`_upgrade_*`、`_migration_*`、`_rq_update_*`、`_patch_*`、`_update_*`、`*_changelog`、`*_upgrade`。
+- 无日期戳文件留根目录（框架/工具脚本 + 规则配置），不动就不会断相对引用；`_img_tmp` 等今日在用目录不归位。
+- 🔴 **公共门禁脚本常驻根目录**：`_preflight_1010.py` / `_check_cover_semantic.py` 文件名带日期戳但属起链自检第 6 项资产，归位器按 `KEEP_IN_ROOT_EXACT` 精确名留根（2026-11-28 开工前置修复）。
+- 🔴 **当日/次日运行态状态文件永远留根目录（B-175，2026-11-28 修复）**：`_MMDD_pub_progress.json` / `_NEXT_MMDD.md` / `_chain_MMDD_jobs*` / `_RANK_MMDD*` / `_START_MMDD.json` / `_publish_status_MMDD.md` / `_REVIEW_MMDD*` / `_REVIEW_DATA_*`，且日期戳 ∈ {今日, 次日}。理由：排名 `_daily_rank.py::load_progress`、黑窗/开工闸门 prompt **只读根目录**，归位器搬走会静默读空 → 假空榜/误判未开工。更老的同名文件照常归位（不永久堆积）。判据在 `_organize_zones.py::is_current_state()`，归位报告单列「留根目录·运行态文件」明细。
+- **会话一律软删（11-27 用户裁定）**：历史会话只置 `sessions.deleted_at` 软删，面板按 `deleted_at=-1` 过滤天然隐藏即可，**不做硬删**，面板/查询侧无需额外可见性逻辑；分组 `spaces.deleted_at` 同口径（曾因被置时间戳致 `xhs_publish` 面板消失，已恢复 -1）。会话软删独立于三区文件清理，备份 `workbuddy.db.bak_*` 可回滚。
+- ⚠️ **自指坑**：报告自身曾作为「当天活跃文件」进引用语料 → 自我引用假保护（待清 9 目录→0，永远清不动）。语料扫描必须排除 `_CLEANUP_PLAN_*` / `_EXPIRED_CLEAN_LOG_*`。
 
-## 保留（动都别动）
+## 旧口径（2026-11-27 前，仅历史参考，不再执行）
 
-- `official_*`
-- `bdb/hq/src_xinhua.html`
-- `xhs_cover.png`
-- `yunet.onnx`
+- 「必删」0 KB 探活残留 / 临时放大图 / 预检 txt / 过时脚本 → 现改为**移入 `_EXPIRED`**，不直接删。
+- 「归档」老批次脚本 → `_archived_batches/`、未用封面 → `_unused_covers/` → 现由 `_organize_zones.py` 按三区归位。
+- 「保留（动都别动）」`official_*`、`bdb/hq/src_xinhua.html`、`xhs_cover.png`、`yunet.onnx` → 仍不动（多为无日期戳，留根目录）。
 
 ## 铁律
 
-> **先备份后清理。**
+> **先备份后清理；先按约定归位，再做范围隔离；只外移不硬删。**
 
 ## 日终落盘清单（2026-10-13 定）
 

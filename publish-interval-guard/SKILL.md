@@ -1,7 +1,7 @@
 ---
 name: publish-interval-guard
 system: publish
-version: 1.6.1
+version: 1.6.2
 description: "连续发布间隔随机下限控制，reserve/release 抢占发布资格以堵并发重复发布，verify-note 判据与发布日志环形缓冲口径。触发词：发布间隔、能否发下一篇、reserve、间隔记录。"
 patch_for: red-book-skills
 applies_to_main_version: ">=0.1.0"

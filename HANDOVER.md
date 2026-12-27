@@ -8,6 +8,27 @@
 > 该页由 `python tools/gen_handover_baseline.py` 生成，`--check` 校验；`doctor` 第 10 步 `check_baseline` 会比对。
 > 改完受管文件必须重跑生成，**否则卡与实物脱钩，等于没有交接**。
 > 上游参考：`Gitfork300/xiaohongshu-skills-A2`（基线 `b043748` / 2026-05-23），仅评估用，**不是运行依赖**。
+>
+> 🔴 **2026-11-07 使用方裁定：handover 后续按周管理**，方便开发端分批执行。
+> 本卡是**静态基线**（版本、部署形态、红线、升级记录），逐周滚动部分一律走
+> [`HANDOVER_WEEKLY.md`](./HANDOVER_WEEKLY.md)：周节奏、批次排期、当周交付、顺延、
+> 待拍板项都在那里。开发端**每周只领一个批次**，📋 待拍板项不排周。
+> 本卡与周台账不重复事实源；周段写定后不回改，纠错用「补记」。
+
+## 零、按周交接（2026-11-07 裁定，日常维护口径）
+
+| 文件 | 职责 | 谁维护 |
+| --- | --- | --- |
+| 本卡 `HANDOVER.md` | 静态基线：版本台账、部署形态、红线、升级记录、**不随周变化的事实** | 改受管文件 / 版本时才动 |
+| `HANDOVER_WEEKLY.md` | 滚动层：周节奏、批次排期、当周已交付、顺延原因、待拍板、复制前动作 | 生产端每周一开盘 + 周末收口 |
+| `DEV_BACKLOG.md` | 条目事实：现象 / 证据 / 当前规避 / 建议 / 验证方式 + **批次列** | 开发端领取与验收时改状态 |
+| `HANDOVER_DEV_2026-12-27.md` | 2026-12-27 版本更新**开发接手专用卡**：现状、事实源、DEV-11~16 清单、红线与验收命令 | 开发端接手时读；交付后补记结果 |
+
+- **周一开盘**：新增当周段；上周未完成批次顺延并写明原因（禁止静默删行）；贴一次 `doctor.py` 结果。
+- **周末收口**：核对状态与实物、跑全套体检、写下周领取批次与待拍板项。
+- **完成一项**：`DEV_BACKLOG.md` ⏳→✅、当周段登记版本号与实跑结果、
+  重跑 `gen_handover_baseline.py`、`CHANGELOG.md` 从「已知未修」移除。
+- 批次是建议，调整必须留痕「原批次 → 新批次 + 原因」；📋 项拍板后才分配批次。
 
 ## 当前整合状态（2026-11-06）
 
@@ -20,6 +41,12 @@
 - root 1.3.7 已推送至 GitHub `main`（commit `ef14f26`）；root 1.3.8 脱敏公开文档；root 1.3.9 明确新机器从完整仓库创建本机 `.venv`，既有环境升级时继续保留。
 - **本轮交接（2026-11-07 10:08）**：GitHub 仓库没有 `.venv/` 是预期的，`.gitignore` 排除该机器相关环境；这不影响仓库源码或新机器安装。首次安装从 GitHub clone 完整仓库，用目标机器已有的 Python 3.10+ 执行 `tools/setup_runtime.py`，确认 setup 成功且 `.venv\Scripts\python.exe --version` 可运行后，再执行 `init_runtime.py` 等后续工具。不要从 VS Code 的 Skill 展示目录复制 `.venv`，也不要为补环境删除、重克隆或整目录替换已有安装。
 - 当前本地 `main` 最新提交为 `d0c3f2d`（公开文档脱敏与安装说明）；root 1.3.9 的安装迁移说明仍是未提交工作区改动，尚未推送。上一轮验证：53 项 unittest、`check_doc_layers.py`、`check_public_release.py`、`gen_handover_baseline.py --check` 均通过；`.venv/` 仍由 `.gitignore` 排除。交接前再检查 `git status`，不要误报 1.3.9 已发布。
+  **（以上为 11-07 上午历史记录。本机 skill 目录是手工复制的部署形态、没有 `.git`，不能用 `git status` 判断推送状态；远端 HEAD 与 1.3.9/1.3.10 是否已发布一律以 `git ls-remote https://github.com/Gitfork300/red-book-skills-patches.git refs/heads/main` 实测为准。）**
+- **1.3.10（2026-11-07 下午适配复核）**：用户明确流程为「本机目录由维护方手工复制到 Git 处」，故所有修复与记录必须落在 skill 树内随包走。本机升级 1.3.0→1.3.9 后做独立适配复核，结论：源码/覆盖层/契约/依赖全部一致，**但 `doctor.py` 实跑 exit 2**（本机无 `.git`，`check_public_release` 把非 Git 当硬失败）；另发现 `update-checker` 只监控 A2、看不到自身发行仓库的 9 个版本，以及 `topics/` 与业务工作区规则副本漂移。已在 1.3.10 修复/登记，详见 `CHANGELOG.md` 与 `UPGRADING.md`。
+- **1.3.11（2026-11-07 傍晚，生产端口径）**：使用方三条裁定已落地 —— ① 每日配额**存在且有效**、生成不确定性允许次日补发、补发可超配额故须受限（铁律 11j，`topics/14-group-rules.md` 第 6 条，澄清源闸门归零只管当日新稿）；② 单篇超字符上限按 `DOC_LAYOUT.md` **拆分**到可追溯关联文件（`topics/03-publish-rhythm.md` → `topics/03a-rhythm-details.md`），不靠调上限绕过；③ **生产端 / 开发端分工**写入 `UPDATE_LOCATIONS.md`，大需求登记到新增随包 `DEV_BACKLOG.md`（DEV-01~06）。root 1.3.11，未改任何 patch 代码或版本。
+- **本机部署形态（交接必读）**：`~/.workbuddy/skills/red-book-skills-patches/` 是逐文件复制的目录，保留 `.venv/`、`*/state/*.json`、`runtime/config/`、`runtime/tmp/`；**没有 `.git`**。`doctor.py` 在本机以 `--allow-non-git` 体检；复制到 Git 仓库后必须不带该开关重跑严格门禁。回滚点 `C:/xhs/_upgrade_1107/backup_skill_20261107/`，远端快照对照 `C:/xhs/_upgrade_1107/github_main_1.3.9/`。
+- **规则副本口径**：Skill 内 `topics/` 是脱敏版（端口用占位符），业务工作区 `.workbuddy/memory/topics/` 是运行版（真实端口）。升级后必须人工核对合并，**不得把真实端口写回 Skill**、也不得用占位符当命令参数。
+  ⚠️ **2026-11-07 更正**：`check_doc_layers.py` 的 workspace-memory 条目**会校验**工作区 `topics/` 单篇体量（`limit_detail=10000`）与孤儿文件；只是 skill 树 `topics/` 不在 manifest 内、无自动门禁（登记为 DEV-03）。`03-publish-rhythm.md` 的超限已在 1.3.11 **拆分**解决，不再是豁免项。
 - 1.3.5 从工作区分组规范提炼 `topics/14-group-rules.md` 并补全速查卡；每日待分发结果仍属于业务工作区。工作区运营脚本未随此文档迁移。
 - 1.3.6 修正过期分组任务树、`publish_log.json` 进度来源和每日结果存放口径；15 份 Patch 历史原文移至 `history/patches/`，Skill 内保留事故三列表与历史指针。
 - 本次远端核查：patches `main` 仍为 `7ef76318bd7cb3265b9322faf95e71928ff0cf38`，A2 `main` 仍为 `b043748282a57e347c52f517dfb59819121134ab`，未发现新的 core 参考提交。后续发现变更按 `UPGRADING.md` 评估并移植适用改动。
@@ -97,7 +124,7 @@
 | --- | --- | --- |
 | 1 | 无外部依赖，不读同级 `red-book-skills`、运行时不联网 GitHub | ✅ `SKILL.md` 已声明 |
 | 2 | 依赖可重建：`requirements.txt` + `tools/setup_runtime.py` + `tools/init_runtime.py` | ✅ 三件齐全（`.venv` 197 MB **不入包**，新机重建） |
-| 3 | 脚本无硬编码绝对路径 | ✅ 已扫，路径走 `XHS_WORKSPACE` 等环境变量 + 缺省回落 |
+| 3 | 脚本无硬编码绝对路径 | ⚠️ 基本达成但**有例外**：`tools/runtime_paths.py` 的 `WORKSPACE` 仍有 `or "C:/xhs"` 缺省回落值（本机未设 `XHS_WORKSPACE`，删掉会打断现有发布链）。其余路径走 `XHS_WORKSPACE` / `XHS_STATE_ROOT` 等环境变量。**换机必须显式设置 `XHS_WORKSPACE`**，不能依赖缺省回落；2026-11-07 已在源码注释标明 |
 | 4 | 敏感值脱敏、且**脱敏规则有文档**：端口写 `<PORT_PUBLISH>` / `<PORT_COMMENT>` | ✅ 见 `HELP.md` Q&A：发布实例＝**<PORT_PUBLISH>**、评论实例＝**<PORT_COMMENT>**（新机照此复刻即可还原） |
 | 5 | 规则正文随 Skill 分发 | `topics/` 15 篇 + `QUICKREF.md`；业务执行器须单独确认可用 |
 | 6 | 本机账号和登录态不随包 | ✅ 仓库不携带 `runtime/config/accounts.json`；由本机账号管理器生成或配置 |
@@ -277,14 +304,14 @@ runtime/tmp 1 个文件 → 已搬到 .state/tmp（取了较新副本，sha256 4
 
 | patch | ver | pri | patch | ver | pri |
 | --- | --- | --- | --- | --- | --- |
-| root `SKILL.md` | 1.3.9 | — | `publish-interval-guard` | 1.6.1 | 20 |
-| `core-overrides` | 1.5.4 | 2 | `timeliness-window` | 1.9.1 | 22 |
-| `update-checker` | 1.5.0 | 5 | `organizer-qualification-guard` | 1.3.0 | 23 |
-| `windows-sandbox-workaround` | 1.7.0 | 10 | `publish-preflight-guard` | 1.20.0 | 25 |
-| `comment-reply-guard` | 1.24.1 | 11 | `publish-loop-guard` | 1.13.3 | 28 |
+| root `SKILL.md` | 1.3.25 | — | `publish-interval-guard` | 1.6.2 | 20 |
+| `core-overrides` | 1.5.6 | 2 | `timeliness-window` | 1.9.1 | 22 |
+| `update-checker` | 1.5.1 | 5 | `organizer-qualification-guard` | 1.3.0 | 23 |
+| `windows-sandbox-workaround` | 1.7.1 | 10 | `publish-preflight-guard` | 1.20.1 | 25 |
+| `comment-reply-guard` | 1.25.0 | 11 | `publish-loop-guard` | 1.13.5 | 28 |
 | `xhs-risk-guard` | 1.3.0 | 12 | `writing-facts-only` | 1.6.2 | 30 |
 | `safe-wording-guard` | 0.8.0 | 15 | `cover-image-rules` | 1.8.3 | 50 |
-| `daily-closeout-guard` | 1.4.1 | 60 | | | |
+| `daily-closeout-guard` | 1.4.3 | 60 | | | |
 
 ## 六、升级标准动作（顺序不可换）
 
@@ -328,6 +355,7 @@ root `SKILL.md` 无 `META.json`、不在 `check_patch_versions` 覆盖范围内�
 写完记录必须**复跑一次验收命令**并把结果填进「验收命令与结果」列，不许写「应该没问题」。
 
 **历史全量替换包步骤已停用**：以下保留背景，不得对当前仓库执行整树覆盖或直接回滚；现行流程见 `UPGRADING.md`。
+**2026-12-27 使用方补充**：上述限制适用于日常升级及未经审查的整树同步；若 Skill 故障无法安全修复，允许从可信发布源重装 Skill。必须保留 `C:\xhs`；最新 Skill 包与工作区组合可基本恢复。宿主计划任务和本地聊天记录由使用者自行备份，重装后核验任务路径。详见 `CHANGELOG.md` 1.3.24。
 
 0. **收包前**：把 `HANDOVER_BASELINE.md` 拷到树外留底（9 个覆盖文件 hash + 15 个版本 + topics 字符数，
    现成副本：`C:/xhs/_upgrade_1106/_handover_refs/overrides_hashes.txt`）。
@@ -380,4 +408,19 @@ root `SKILL.md` 无 `META.json`、不在 `check_patch_versions` 覆盖范围内�
 | 2026-11-07 | root 1.3.9 | 明确首次安装从完整仓库启动，使用系统 Python 创建本机 `.venv` 并检查 setup 结果后再调用环境解释器 | 更新独立安装和常见问题说明；无运行行为变更 | Copilot |
 | 2026-11-07 | root 1.3.8 | 脱敏公开文档中的本机端口、路径和自动化标识；补充占位符与变量安装说明，强化发布门禁 | 更新文档扫描及交接基线校验；无运行行为变更 | Copilot |
 | 2026-11-07 | root 1.3.7 | 澄清 GitHub 不上传 `.venv/`，但部署更新不得删除已有环境；移除 1.3.6 未推送的过期提示；仅文档口径变更 | 更新安装、运行维护和升级文档；无运行行为变更 | Copilot |
+| 2026-11-07 | root 1.3.10、publish-interval-guard 1.6.2、update-checker 1.5.1 | 适配复核后修订：门禁双场景 `--allow-non-git`、并发 `reserve` 竞态、监控范围边界、随包流程文档与规则回灌 | `doctor.py` 全绿、unittest 56 项、门禁双场景 exit 2/0、基线 `--check`；完整记录见 `CHANGELOG.md` | WorkBuddy (Eric 会话) |
+| 2026-11-07 | root 1.3.11 | 三条裁定落地：配额有效 / 次日补发受限（铁律 11j）、超限文档拆分到可追溯关联文件、生产端 / 开发端分工；新建 `DEV_BACKLOG.md`（DEV-01~06）；修 `test_init_workspace.py` 脆弱断言 | `doctor.py` 全绿、unittest 56 项连跑、`check_doc_layers.py` 12 条、14 个 patch 版本一致、`MEMORY.md` 余量恢复 | WorkBuddy (Eric 会话) |
+| 2026-11-07 | root 1.3.12 | **handover 改为按周管理**：新增 `HANDOVER_WEEKLY.md`（周节奏 / 批次排期 / W45 当周段 / 待拍板）、`DEV_BACKLOG.md` 加批次列与状态流转；本卡补 §零、修正 §五 版本台账与 §九 漏登记行 | `doctor.py` 全绿、unittest、`check_doc_layers.py`、基线 `--check`、门禁双场景；验证日志留业务工作区（不随包） | WorkBuddy (Eric 会话) |
+| 2026-11-27 | root 1.3.13 / 1.3.14、daily-closeout-guard 1.4.2 | 三区存放约定同步进 skill（09-cleanup 重写、收口加边界、X7 交叉判定）；字数上限分层调整（入口 7500/120、L0 8000/200、L1 12000/300）并同步规范表与旧裁定修订 | `check_doc_layers.py` 12 条目全绿 exit 0、`check_patch_versions.py` 一致、skill-topics 17 篇合规；详见 `CHANGELOG.md` 1.3.13 / 1.3.14 | WorkBuddy (Eric 会话) |
+| 2026-11-27 | root 1.3.15 | DEV-06 拍板结案：固定 9 子分支、篇数每日重算并考核翻倍；统一 skill `03` 与工作区 `00`/`03a`/`11`/`14`/`MEMORY` 口径 | `check_doc_layers.py` / `check_patch_versions.py` / `doctor.py` 全绿，基线重生成；详见 `CHANGELOG.md` 1.3.15 | WorkBuddy (Eric 会话) |
+| 2026-11-27 | root 1.3.16 | 敏感信息本地化：端口/路径/昵称从 skill 移至工作区 `_skill_local.json`；脚本经 `local_values.py` 读取（env>配置>报错），文档全占位符 | `doctor.py` 10 步全绿、`ensure_compatible` OK、基线无端口 WARN、全树零敏感字面量；详见 `CHANGELOG.md` 1.3.16 | WorkBuddy (Eric 会话) |
+| 2026-11-28 | root 1.3.17 | B-175 修复：归位器把当日/次日运行态文件（progress/NEXT/jobs/RANK/START/publish_status/REVIEW）留根目录，防排名/闸门静默读空；同步 `_ZONE_CONVENTION`/`09-cleanup`/`MEMORY` 铁律34 | 16/16 判定用例 + `--dry-run` 实测 6 个 `_RANK_1128*` 全留根；详见 `CHANGELOG.md` 1.3.17 | WorkBuddy (Eric 会话) |
+| 2026-12-04 | root 1.3.18 | 近期 BUG / 规则事件批量同步：黑窗门控 B-171、预建仓 ≤50%（31b）、监控台 33、开工核进度 38、备稿前置门禁、W 组 06:00（10c）+ 登录缓存假象、心跳 300s、页签竞态；B-174/176/177 与 12-03/04 新坑登记（DEV-11~13） | `doctor.py` 10 步全绿、`check_doc_layers.py` 12 条全绿、`check_patch_versions.py` 一致、基线 `--check` 一致；详见 `CHANGELOG.md` 1.3.18 | WorkBuddy (Eric 会话) |
+| 2026-12-27 | root 1.3.19、windows-sandbox-workaround 1.7.1、publish-loop-guard 1.13.4、daily-closeout-guard 1.4.3 | DEV-14/15：拦截 POSIX `/c/Users/<user>/...` 机器路径并补端到端回归；统一 inflight 新址并保留旧址只读回退；回灌铁律39、rc=5、自动化入口、跨日锚点及预建判据；补齐 W50-W52 和 B-174/176 裁定补记 | 21 项焦点回归、65 项完整测试通过；`doctor.py` 10 步全绿；非 Git 复制包的内容门禁通过，详见 `CHANGELOG.md` 与 W52 补记 | Copilot |
+| 2026-12-27 | root 1.3.20、core-overrides 1.5.5、publish-preflight-guard 1.20.1、publish-loop-guard 1.13.5 | DEV-15 复核后续修：队列入口统一从 runtime_paths 的 `inflight` 字段取得新写入地址；首次使用按机器建立各自 `C:\xhs` 并引导准备/扫码登录；安装与升级补齐无隐私、只补缺失不覆盖的简易案例；通过 core-overrides 同步受管 runtime 说明 | 回归测试、版本、文档分层、doctor 与基线结果见 `CHANGELOG.md` 1.3.20；严格 tracked-path 门禁仍需 Git 仓库执行 | Copilot |
+| 2026-12-27 | root 1.3.21、core-overrides 1.5.6 | 新增 Skill 安装位置诊断：从实际 `skills/` 路径识别宿主；识别到 Doubao/其他非兼容目录时先阻断初始化与案例写入，并在黑窗提供企业 AI 修复提示词；技能撞名检查按安装位置定位技能根目录 | 安装路径模拟测试、完整 unittest、doctor、版本、文档分层、公开发布扫描及基线检查结果见 `CHANGELOG.md` 1.3.21 | Copilot |
+| 2026-12-27 | root 1.3.22 | 新增首次配置与覆盖安装指南：交互式生成本机运行配置、提示必须保留 `C:\xhs`，并说明清理 Skill 根目录会丢失的本机状态；README / INSTALL / HELP 增加入口 | 文档说明公开发布扫描、版本和基线检查见 `CHANGELOG.md` 1.3.22 | Copilot |
+| 2026-12-27 | root 1.3.23 | 建立 `help/README.md` 指引索引与后续 `help_<topic>.md` 约定；在 Skill/HELP/README 加入口，要求故障处理先检索指引并按诊断验证 | 文档分层、版本、基线和公开发布扫描见 `CHANGELOG.md` 1.3.23 | Copilot |
+| 2026-12-27 | root 1.3.24 | 使用方确认非国家级及 X 类近似稿 24 小时内最多 1 篇；故障后允许从可信源重装，主要恢复组合为 Skill 包 + `C:\xhs`，宿主计划任务和本地聊天记录由使用者自行备份 | 文档分层、版本、基线及公开发布检查见 `CHANGELOG.md` 1.3.24 | Copilot |
+| 2026-12-27 | root 1.3.25 | `.gitignore` 增加时间戳后缀 `.bak` 备份文件规则，避免本机快照误加入公开提交 | 版本、公开发布扫描和基线检查见 `CHANGELOG.md` 1.3.25 | Copilot |
 | | | | | |

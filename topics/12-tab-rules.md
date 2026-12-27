@@ -53,6 +53,16 @@
 - 通知页 DOM 抓取（`_notif_items_1026pm.py`）只滚 6 轮 ≈ 116 条，
   **不足以覆盖全部新增**，必须与 mentions API 交叉验证。
 
+### 1.6 连接与回收竞态 / 守卫脚本缺位（2026-12-03、11-28 补记）
+
+- **竞态**：全局 tab=10 时 `cdp_publish.connect` 找目标页与 `_guard_tabs` 回收并发，
+  目标页可能在连接瞬间被关 → `No existing browser tab matches`。复核改用**裸 websocket 直连**
+  该 tab 的 `webSocketDebuggerUrl`（`_verify_*_ws.py` 做法），绕开 connect 的守卫路径；
+  不要把「连不上」直接判成「笔记没发出」。
+- **守卫脚本缺位**：本机 `core-overrides/helpers/tab_guard.py` 已不存在时，收口改用
+  `comment/_clean_creator_tabs.py --port <PORT_PUBLISH> --clean --keep 1`，仍按全局 ≤10 口径计数。
+- **收口保活抢跑**：先停保活 → 关 tab → 查 chrome_launcher 残留 → 二次关 newtab（2026-12-04 四步）。
+
 ---
 
 ## 二、页签三铁律（32 / 8c）

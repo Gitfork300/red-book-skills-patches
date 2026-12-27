@@ -28,6 +28,29 @@ class StateMigrationTests(unittest.TestCase):
                 paths.ensure_dirs()
             self.assertTrue(all(target.is_dir() for target in targets))
 
+    def test_inflight_resolution_prefers_workspace_state_and_preserves_legacy_fallback(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            canonical = root / "workspace" / ".state" / "publish" / "inflight.json"
+            legacy = root / "publish-loop-guard" / "state" / "inflight.json"
+            with patch.dict(os.environ, {"XHS_INFLIGHT": ""}), \
+                 patch.object(paths, "INFLIGHT_FILE", str(canonical)), \
+                 patch.object(paths, "LEGACY_INFLIGHT_FILE", str(legacy)):
+                self.assertEqual(paths.resolve_inflight(), str(canonical))
+                legacy.parent.mkdir(parents=True)
+                legacy.write_text('{"keys":["legacy"]}', encoding="utf-8")
+                self.assertEqual(paths.resolve_inflight(), str(legacy))
+                canonical.parent.mkdir(parents=True)
+                canonical.write_text('{"keys":["current"]}', encoding="utf-8")
+                self.assertEqual(paths.resolve_inflight(), str(canonical))
+
+    def test_inflight_environment_override_is_authoritative(self):
+        with tempfile.TemporaryDirectory() as directory:
+            explicit = Path(directory) / "custom" / "inflight.json"
+            with patch.dict(os.environ, {"XHS_INFLIGHT": str(explicit)}), \
+                 patch.object(paths, "INFLIGHT_FILE", "unused"):
+                self.assertEqual(paths.resolve_inflight(), str(explicit))
+
     def test_migration_preserves_source_and_never_overwrites_destination(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -101,20 +124,28 @@ class IntervalGuardTests(unittest.TestCase):
             self.assertLessEqual(log[0]["next_gap"], 840)
 
     def test_concurrent_reservations_cannot_both_succeed(self):
-        with tempfile.TemporaryDirectory() as directory:
-            env = os.environ.copy()
-            env["XHS_INTERVAL_STATE_DIR"] = directory
-            env["PYTHONDONTWRITEBYTECODE"] = "1"
-            command = [sys.executable, str(INTERVAL), "reserve", "--title", "test"]
-            processes = [
-                subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-                for _ in range(2)
-            ]
-            for process in processes:
-                process.communicate(timeout=30)
-            self.assertEqual(sorted(process.returncode for process in processes), [0, 3])
-            log = json.loads((Path(directory) / "publish_log.json").read_text(encoding="utf-8"))
-            self.assertEqual(len(log), 1)
+        # 2026-11-07 回归：Windows 上另一进程持有 msvcrt 字节锁时，os.open 同一
+        # 锁文件会返回 EACCES，曾让并发 reserve 随机 exit 2（被误判成参数错误），
+        # 导致 unittest / doctor 间歇性阻断。单轮是概率性复现不够，固定跑 3 轮。
+        for round_no in range(3):
+            with self.subTest(round=round_no), tempfile.TemporaryDirectory() as directory:
+                env = os.environ.copy()
+                env["XHS_INTERVAL_STATE_DIR"] = directory
+                env["PYTHONDONTWRITEBYTECODE"] = "1"
+                command = [sys.executable, str(INTERVAL), "reserve", "--title", "test"]
+                processes = [
+                    subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                    for _ in range(2)
+                ]
+                outputs = [process.communicate(timeout=30) for process in processes]
+                rcs = sorted(process.returncode for process in processes)
+                self.assertEqual(
+                    rcs, [0, 3],
+                    "并发 reserve 返回码异常（预期一个成功、一个同标题拒绝）；stderr="
+                    + " | ".join(err.decode("utf-8", "replace")[:200] for _, err in outputs),
+                )
+                log = json.loads((Path(directory) / "publish_log.json").read_text(encoding="utf-8"))
+                self.assertEqual(len(log), 1)
 
     def test_explicit_lock_path_is_used(self):
         with tempfile.TemporaryDirectory() as directory:

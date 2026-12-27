@@ -13,12 +13,23 @@ for stream in (sys.stdout, sys.stderr):
 
 ROOT = Path(__file__).resolve().parent.parent
 TOPICS = ROOT / "topics"
+try:
+    from install_context import require_supported_host
+except ModuleNotFoundError:
+    from tools.install_context import require_supported_host
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="为新业务工作区建立规则入口，不覆盖已有 memory")
     parser.add_argument("--workspace", default=os.environ.get("XHS_WORKSPACE") or "C:/xhs")
     args = parser.parse_args()
+    try:
+        context = require_supported_host(ROOT)
+    except RuntimeError as exc:
+        print(f"FAIL {exc}", file=sys.stderr)
+        return 2
+    if context["warning"]:
+        print(f"WARN {context['warning']}", file=sys.stderr)
     workspace = Path(args.workspace)
     memory = workspace / ".workbuddy" / "memory"
     if memory.exists():

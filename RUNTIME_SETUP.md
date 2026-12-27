@@ -1,12 +1,22 @@
 # Runtime 初始化与跨设备使用
 
 `runtime/` 内的执行脚本、规则说明和参考文档与 Patch 一起分发；不需要同级主 skill。
+每台机器默认使用自己的本地 `C:\xhs`，可在初始化前设置 `XHS_WORKSPACE` 使用其他本地目录。
 首次安装时创建本机 Python 虚拟环境：
 
 ```powershell
 py -3 tools\setup_runtime.py
+.\.venv\Scripts\python.exe tools\diagnose_install.py
+if ($LASTEXITCODE -ne 0) { throw "宿主路径不兼容；先按黑窗提示完成 Skill 修复。" }
 .\.venv\Scripts\python.exe tools\init_runtime.py
-.\.venv\Scripts\python.exe tools\init_workspace.py  # 仅全新工作区
+$workspace = if ($env:XHS_WORKSPACE) { $env:XHS_WORKSPACE } else { "C:\xhs" }
+$memory = Join-Path $workspace ".workbuddy\memory"
+if (-not (Test-Path $memory)) {
+    .\.venv\Scripts\python.exe tools\init_workspace.py --workspace $workspace
+    if ($LASTEXITCODE -ne 0) { throw "工作区初始化失败；保留现有内容并检查错误。" }
+} else {
+    Write-Host "检测到已有 memory 目录，跳过初始化并保留现有内容。"
+}
 .\.venv\Scripts\python.exe tools\check_env.py --fix-hint
 ```
 
@@ -14,6 +24,8 @@ py -3 tools\setup_runtime.py
 提供。setup 不创建账号配置、登录态或业务稿件。
 已有 `.workbuddy\memory` 时初始化工具会拒绝覆盖，需人工合并。完整新机器步骤及执行
 `doctor.py` 前的影响审查见 [`INSTALL.md`](./INSTALL.md)。
+安装或升级后运行 `tools\ensure_compatible.py` 会将缺失的非敏感简易案例补到本机工作区，已有同名文件不会覆盖。
+首次业务操作前应按自检结果完成本机准备，并在可见浏览器中扫码登录使用者自己的账号。
 
 > `check_env.py` 是本机环境自检（Python / .venv / 业务工作区 / Chrome / 实例端口），
 > 变量未设置时给出明确提示而非静默失败，建议装机后先跑它。详见 [`HELP.md`](./HELP.md)。
@@ -60,6 +72,8 @@ Skill 与既有环境的兼容性并记录结果；不兼容时明确阻止使�
 不要覆盖现有备份。用新位置的 Python 从仓库根目录重新运行 `tools\setup_runtime.py`，
 然后核对版本、`pip check` 和相关回归测试。不要复制 `.venv` 到新机：在新机用本机 Python 重建。
 这些步骤不会迁移业务历史台账或登录状态；处理业务数据须遵循下方保护规则。
+若 Skill 根目录故障且无法安全修复，可按 [`helpenvo.md`](./helpenvo.md) 执行完整重装；
+保留 `C:\xhs`，并由使用者自行备份宿主侧计划任务与本地聊天记录。重装后重新核对并绑定计划任务路径。
 
 ## 日常运行
 

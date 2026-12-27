@@ -143,6 +143,51 @@ cd xhs_publish
 
 ---
 
+## F-1. 黑窗 / 预建 / 监控台 / 开工复核（2026-11-25~12-03 新增）
+
+- **黑窗门控（B-171）**：任何阶段切换（收尾→开工、闸门补发、重拉→起链）前先跑
+  `_blackout_gate.py --prev <MMDD> --target <MMDD> --require-clean`（只读，0=GO / 3=WAIT），
+  四判据全过才 GO：①真实发布 progress/publish_log 静默 ≥45min（**不读 .hb/.log**，空转不算发布）
+  ②无活链（特征 hb/log mtime <3min；B-170 空转也判 live，正好该清）
+  ③无 CDP 端口 ④无次日预建仓。WAIT 只做只读巡检，不建仓不起链。
+  ⚠️ 已知口径：`prev==target` 同日常把自身产物算「预建」而误报；常驻监控台 / <PORT_COMMENT> 巡检实例
+  不算 CDP 残留；`_RANK_*` 不是预建产物（门控 allow 加 `_rank_`）。三处按证据判读，不机械采信 exit 3。
+- **监控台随开工 / 收尾拉起（铁律 33）**：开工第一步、收尾第一步、重复说开工/收尾时先跑
+  `_ensure_console.py`（幂等）。`FRESH=150 > REFRESH=30 + 缓冲`；**先停监控台再停 <PORT_COMMENT>**
+  （反序会被 keepalive 重拉）。守护只覆盖发布口，评论口归巡检守护不碰。
+- **开工前先核进度（2026-11-29 教训）**：用户说「开始某日任务」先读当日 memory 日志 +
+  `_<MMDD>_pub_progress.json` + publish_log 末条，确认是否已发完；**勿只信注入的当前时间**
+  （长任务后时钟会跨日）。已发完只报实绩，不重复起链。
+- **备稿前置门禁（11-28）**：稿子写完即跑 `_preflight_1010.py` 再落盘——AI 主题词 ≥3 且首 3 段有落点
+  （段落间空行会让「头段」只算第一段）、`check_wording` P0（扫码 / 公众号等导流词）、
+  `dup_check`、封面二维码与语义。`_preflight_1010.py` / `_check_cover_semantic.py` 是常驻公共门禁，
+  归位时必须留根目录（见 `09-cleanup.md`）。
+- **源待核 / 开工遇阻不空等（B-174，2026-12-04 用户裁定）**：
+  🔴 **不建通知、不反复问用户、不设 10/20min 等待阈值**——开工遇到源待核 pending、登录态异常等
+  需要裁决的情况，**直接按默认流程自动建仓发文件**（能确认的 ok 源先走、pending 按默认判定处理，
+  不因「等裁决」整日不起链）；**同一环节连续重试 3 次仍失败才停下来等用户回复**。
+  这是对旧建议（pending 20min 超时兜底 / 授权落标记 / 源闸门前置 / 12:00 提醒）的整体替代——
+  用户明确「不用发通知，自己按默认流程建仓发文件，重试 3 次仍错才等我」。未拍板前的
+  「停在等裁决」行为作废。配套项（授权标记 / 源闸门前置 / 12:00 提醒）本轮**不做**。
+
+## F-2. 自动化稳定入口（2026-12-27）
+
+- 使用**无日期化固定入口**和 patch 自带 `.venv` 解释器；不要复制历史日期 prompt/脚本，以免漏继承 captcha 判据或带入旧收尾台账。
+- 运行前先做 captcha preflight；命中 captcha / `Security Verification` / `Drag the arrow` 立即停批，不重试、不派生替代流程。
+- 创建或授权一次性任务前，先建立当日 `_NEXT_<MMDD>.md` 并登记用途、范围和收尾；未获授权不得启动发布链。
+- 排名结果不覆盖既有 `_RANK_*` 权威文件；新一轮另存并复核后再更新权威引用。
+- 页签数按发布与评论两端合计计算；达到 10 个即回收至 ≤9 个，避免长期累积。
+- 页面登录态、验证码和任务授权顺序不可由历史 prompt 假定；每轮都以本轮预检结果为准。
+
+## F-3. 跨日起跑与 inflight 权威（2026-12-27）
+
+- D-1 提前起跑时，`must_start_min` 仍以发布日 D 的 **00:00** 为锚点计算，不以脚本实际启动的前一日时刻为零点。
+- `_PREBUILD_<MMDD>.json` 仅在对应 `_START_<MMDD>.json` 不存在时豁免漏发复核；`_START` 存在即表示转入当日队列，预建 keys 必须重新纳入检查。
+- inflight 新写入统一用 `tools/runtime_paths.py` 输出的 `inflight` 路径（默认 `<WORKSPACE>/.state/publish/inflight.json`，可由 `XHS_INFLIGHT` 覆盖）；`inflight_in_use` 只用于兼容读取旧树内文件。不得另建树内副本或让多个来源并行充当权威。
+- 看门狗与漏发复核须读取同一个解析结果；队列完成后清空该权威文件。运行态路径说明见 `publish-loop-guard/SKILL.md`。
+
+---
+
 ## G. Canary
 
 11d. **Canary**：每轮5篇；先写假设与判定线必复盘→`_CANARY_PLAN_*.md`
@@ -185,7 +230,11 @@ cd xhs_publish
 - `_make_chain_scripts.py --from <源> --to <目标>` 一键生成 + 自检
   （**最易漏的是 `_publish_one_*.py`**，缺了会导致链跑空）。
 - 起链后 **5 分钟内**跑 `_chain_ready_check.py --date <MMDD>`（B-096）。
-- **不预建次日仓** —— 次日的链脚本等「开始新一天的任务」指令再建。
+- **次日预建仓严格 ≤50%（2026-11-30 裁定，覆盖旧「不预建」口径）**：
+  写 `_PREBUILD_<MMDD>.json`（keys / artifacts / built / planned_total / ratio≤0.5）；
+  建完先跑 `_prebuild_guard.py --date <MMDD>`（数量、天气稿禁预建、展会时效按**发布日 D** 算，
+  任一失败 exit3 判红），**链脚本仍等「开始新一天的任务」指令再建**。
+  `check_missing.py` 已把预建 key 归为 `prebuild(次日)` 排除，不再误报漏发。
 
 ### C-3. 🔴 进程判活口径（2026-10-28 取证，推翻 B-111 原定性）
 
@@ -235,6 +284,7 @@ taskkill /T /F /PID <pid>     # 整树，父死子也死
    （如 loop 卡在 `reserve`/`publish` 子进程）都会让心跳陈旧 → 判死 → 杀树重拉。
    旧逻辑只看 pid 导致 04:23→08:29 静默停摆 4.75h。心跳文件**必须用 `open(a).close()`
    创建后再 `utime`**（`os.utime` 不存在文件会抛错被吞，心跳永远建不出）；
-   `HB_TIMEOUT` 收到 20min（因有守护线程持续心跳，单篇最长 3400s 的发布不会误判）。
+   `HB_TIMEOUT` 现行**默认 300s、可用 `XHS_HB_TIMEOUT_SEC` 配**（B-161：旧 20min 会让链死
+   20 分钟仍判新鲜、watchdog 已死时只降级看护不自愈）；wd 死 / 心跳陈旧须立即自愈重拉。
    重拉前必须先 `taskkill /T /F` 杀旧树并删锁，否则旧进程持锁、新链 `_acquire_lock`
    失败直接退出，重拉无效。

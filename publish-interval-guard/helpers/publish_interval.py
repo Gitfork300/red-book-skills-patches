@@ -2,9 +2,12 @@
 
 > 版本沿革（用户拍板链）：
 >   2026-10-09 下界 8 → 11 分钟；2026-10-20 上界 32 → 22 分钟（23 篇/日 8h 收口档）。
->   **2026-10-22 用户拍板：11–22 → 8–18 分钟（660–1320 → 480–1080 秒）**，
->   同时发布窗口 8h → **累计 9h**。目的是在双榜双名额（最多 2 组翻倍、总 28 篇）
+>   2026-10-22 用户拍板：11–22 → 8–18 分钟（660–1320 → 480–1080 秒），
+>   同时发布窗口 8h → 累计 9h。目的是在双榜双名额（最多 2 组翻倍、总 28 篇）
 >   之下仍能在窗口内自然收口，不必把起链时刻前移到夜里。
+>   **2026-10-31 用户拍板（现行）：8–18 → 6–14 分钟（480–1080 → 360–840 秒）**，
+>   配合 06:00 硬收口。上面两档均为历史沿革，**现行值以 `DEFAULT_MIN=360` /
+>   `DEFAULT_MAX=840` 为准**；改口径时同步本段与常量，别让沿革被当成现行规则。
 
 为什么要独立成脚本：间隔判断依赖"上一次成功发布"的真实时间戳，
 而 agent 自身的会话时间感不可靠（跨调用、上下文压缩、长任务等待都会失真）。
@@ -285,17 +288,23 @@ def _file_lock(timeout=DEFAULT_LOCK_TIMEOUT):
     """
     os.makedirs(STATE_DIR, exist_ok=True)
     os.makedirs(os.path.dirname(os.path.abspath(LOCK)), exist_ok=True)
-    fd = os.open(LOCK, os.O_CREAT | os.O_RDWR, 0o600)
     deadline = time.time() + max(0, timeout)
+    # Windows 上另一进程持有 msvcrt 字节锁时，os.open 同一锁文件会直接返回
+    # PermissionError(EACCES)。这不是参数错误，而是「锁被占用」：把 open 也放进
+    # 同一个重试循环（同一个 deadline），否则并发 reserve 会随机 exit 2，
+    # 上层误判成配置错误、doctor/unittest 随机阻断（2026-11-07 实测 6 次中 3 次）。
+    fd = None
     try:
         while True:
             try:
+                if fd is None:
+                    fd = os.open(LOCK, os.O_CREAT | os.O_RDWR, 0o600)
                 _os_lock_acquire(fd)
                 break
             except OSError:
                 if time.time() >= deadline:
                     raise LockTimeout(
-                        "等待发布台账锁超时（%.0f 秒）：%s 被占用（%s）"
+                        "等待发布台账锁超时（%.0f 秒）：%s 被占用或打开被拒（%s）"
                         % (timeout, LOCK, _lock_holder())
                     )
                 time.sleep(0.05)
@@ -310,14 +319,15 @@ def _file_lock(timeout=DEFAULT_LOCK_TIMEOUT):
             pass
         yield
     finally:
-        try:
-            _os_lock_release(fd)
-        except Exception:
-            pass
-        try:
-            os.close(fd)
-        except Exception:
-            pass
+        if fd is not None:
+            try:
+                _os_lock_release(fd)
+            except Exception:
+                pass
+            try:
+                os.close(fd)
+            except Exception:
+                pass
 
 
 # ── 记录与占位 ──────────────────────────────────────────────────

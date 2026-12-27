@@ -1,19 +1,27 @@
-"""上游更新检查 —— 定期检查 Gitfork300/xiaohongshu-skills-A2 是否有新提交。
+"""双 feed 更新检查 —— 分别监控本 skill 自身发行与 A2 Fork 参照源（DEV-01 / W48）。
+
+两个源：
+  - SELF_REPO = Gitfork300/red-book-skills-patches
+      比对 root SKILL.md 的 metadata.version 与远端发行版本标记（raw SKILL.md + ETag），
+      解决 1.3.0→1.3.9 共 9 个版本零提示的问题。
+  - CORE_REPO = Gitfork300/xiaohongshu-skills-A2
+      保留原有 A2 提交差异评估（version marker + 最新 commit）。
+  state 按源分键 pending_sha：core 沿用顶层键（向后兼容既有 state 文件），
+  self 存 state['sources']['self']；diff-local 保持单源语义，只针对 CORE_REPO。
 
 为什么独立成脚本：
   - agent 不主动检查；必须定时跑
   - 只读 GitHub API，不修改任何 skill 文件
-  - 优雅降级：无网/限流不抛错
+  - 优雅降级：无网/限流不抛错；自仓探测失败不阻断 core 检查
   - 退出码语义化：0=无需检查/最新；1=有更新；2=网络错误；3=限流
 
 用法：
-  check                   若距上次检查 >= 间隔则执行；否则直接 exit 0
-  check-now               强制立即检查（忽略间隔）
-  check                   到期时检查版本和最新 commit
-  status                  打印 state/update_state.json 的可读摘要
-  diff-local              下载上游快照，逐文件对比 bundled runtime（忽略行尾/BOM）
-  set-interval <秒>       调整检查间隔（默认 604800 = 7 天）
-  acknowledge --sha SHA   标记某 commit 已读，避免重复提醒
+  check [--source core|self|all]   默认 all（双 feed）；距上次 < 间隔则 exit 0
+  check-now [--source ...]         强制立即检查（忽略间隔）
+  status                          打印 state/update_state.json 的可读摘要（含 self 段）
+  diff-local                      下载 A2 快照，逐文件比对 bundled runtime（单源，忽略行尾/BOM）
+  set-interval <秒>               调整检查间隔（默认 604800 = 7 天）
+  acknowledge --sha SHA [--source core|self]   标记某源某 commit 已读（默认 core）
 
 为什么需要 diff-local：
   只比 commit sha 无法回答"这次上游改动会不会砸到我的本地定制"。
@@ -41,15 +49,23 @@ PATCH_ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__fil
 STATE_DIR = os.path.join(PATCH_ROOT, "state")
 STATE_FILE = os.path.join(STATE_DIR, "update_state.json")
 
-# A2 是更新评估来源；当前独立 runtime 随仓库分发。
+# A2 是 CORE_REPO（更新评估来源）；当前独立 runtime 随仓库分发。
 LOCAL_SKILL = os.path.normpath(os.path.join(PATCH_ROOT, "..", "runtime"))
+LOCAL_ROOT_SKILL = os.path.normpath(os.path.join(PATCH_ROOT, "..", "SKILL.md"))
 
-REPO = "Gitfork300/xiaohongshu-skills-A2"
+REPO = "Gitfork300/xiaohongshu-skills-A2"      # 兼容旧引用（diff-local 等）
+CORE_REPO = REPO
+SELF_REPO = "Gitfork300/red-book-skills-patches"
 GITHUB_API = "https://api.github.com"
 UPSTREAM_VERSION_URL = f"https://raw.githubusercontent.com/{REPO}/main/pyproject.toml"
+SELF_SKILL_URL = f"https://raw.githubusercontent.com/{SELF_REPO}/main/SKILL.md"
 GIT_LS_REMOTE = f"https://github.com/{REPO}.git"
+SELF_GIT_REMOTE = f"https://github.com/{SELF_REPO}.git"
 DEFAULT_INTERVAL = 7 * 24 * 3600
 USER_AGENT = "xhs-update-checker/1.4"
+SOURCES = ("self", "core")
+SOURCE_LABEL = {"self": "SELF_REPO", "core": "CORE_REPO"}
+SOURCE_REPO = {"self": SELF_REPO, "core": CORE_REPO}
 
 # 对比时跳过的目录：运行时产物，不属于 skill 源码，比了只会刷屏
 DIFF_SKIP_DIRS = {".git", ".venv", "venv", "__pycache__", "tmp", ".pytest_cache", "node_modules"}
@@ -69,6 +85,70 @@ def _fmt(ts):
 
 def _iso(ts):
     return datetime.fromtimestamp(ts).astimezone().isoformat(timespec="seconds")
+
+
+def _source_view(state, source):
+    """按源取 state 视图：core 用顶层键（向后兼容既有 state 文件与回归测试），
+    self 用 state['sources']['self'] 子字典（pending_sha 按源分键）。"""
+    if source != "self":
+        return state
+    sources = state.get("sources")
+    if not isinstance(sources, dict):
+        sources = {}
+        state["sources"] = sources
+    view = sources.get("self")
+    if not isinstance(view, dict):
+        view = {}
+        sources["self"] = view
+    return view
+
+
+def _parse_skill_version(text):
+    """从 root SKILL.md 的 YAML frontmatter 读顶层 `version:`（不取嵌套 metadata）。"""
+    fm = re.search(r"(?ms)\A---\s*\n(.*?)\n---", text)
+    if not fm:
+        raise RuntimeError("SKILL.md 缺少 frontmatter")
+    m = re.search(r"(?m)^version:\s*([^\s#]+)", fm.group(1))
+    if not m:
+        raise RuntimeError("SKILL.md frontmatter 缺少 version")
+    return m.group(1).strip().strip('"').strip("'")
+
+
+def _local_self_version():
+    with open(LOCAL_ROOT_SKILL, encoding="utf-8", errors="replace") as f:
+        return _parse_skill_version(f.read())
+
+
+def fetch_self_version(view):
+    """拉远端 root SKILL.md 读版本标记，使用 ETag 缓存（同 CORE_REPO 的轻量探测）。"""
+    headers = {"User-Agent": USER_AGENT}
+    etag = view.get("version_etag")
+    if etag:
+        headers["If-None-Match"] = etag
+    req = urllib.request.Request(SELF_SKILL_URL, headers=headers)
+    with urllib.request.urlopen(req, timeout=10) as response:
+        text = response.read().decode("utf-8", errors="replace")
+        return {"version": _parse_skill_version(text), "etag": response.headers.get("ETag")}
+
+
+def fetch_self_head():
+    """git ls-remote SELF_REPO main -> sha；best-effort，任何失败都返回 None。"""
+    try:
+        out = subprocess.run(
+            ["git", "ls-remote", SELF_GIT_REMOTE, "refs/heads/main"],
+            capture_output=True, text=True, encoding="utf-8",
+            errors="replace", timeout=15,
+        )
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        return None
+    if out.returncode != 0:
+        return None
+    lines = (out.stdout or "").strip().splitlines()
+    return lines[0].split()[0] if lines else None
+
+
+def _rc_text(rc):
+    return {0: "已是最新", 1: "有更新（待评估）", 2: "网络错误", 3: "API 限流"}.get(rc, f"退出码 {rc}")
 
 
 def _load_state():
@@ -199,17 +279,148 @@ def fetch_latest():
 
 
 def cmd_check(args):
+    # 真实 CLI 默认 all（双 feed）；直接调 cmd_check 的旧调用点（无 source 属性）
+    # 退回 core 单源，保证既有 state 语义与回归测试不变、且不触发自仓网络探测。
+    source = getattr(args, "source", "core") or "core"
     state = _load_state()
     interval = state.get("interval_sec", DEFAULT_INTERVAL)
     last_check = state.get("last_check_epoch", 0) or 0
     if not args.now and (_now() - last_check) < interval:
-        if state.get("pending_sha"):
-            print(f"上游更新待评估：{state['pending_sha']}；评估完成后使用 acknowledge --sha")
+        pending = _pending_by_source(state, source)
+        if pending:
+            for src, sha in pending:
+                label = SOURCE_LABEL[src]
+                print(f"[{label}] 更新待评估：{sha}；"
+                      f"评估完成后使用 acknowledge --source {src} --sha {sha}")
             return 1
         print(f"距上次检查仅 {_fmt(_now() - last_check)}，未到间隔 ({interval}s)，跳过")
         print("如需立即检查，加 --now")
         return 0
+    if source == "all":
+        return _do_check_all(state)
+    if source == "self":
+        print(f"[SELF_REPO] {SELF_REPO}")
+        return _do_check_self(state, strict=True)
+    print(f"[CORE_REPO] {CORE_REPO}")
     return _do_check(state)
+
+
+def _pending_by_source(state, source):
+    """间隔内持续提示：返回 [(源, pending_sha)]，按源分键读取。"""
+    wanted = SOURCES if source == "all" else (source,)
+    out = []
+    for src in wanted:
+        view = _source_view(state, src)
+        sha = view.get("pending_sha")
+        if sha:
+            out.append((src, sha))
+    return out
+
+
+def _self_fail(state, view, strict, msg):
+    view.update({
+        "last_check_epoch": _now(),
+        "last_check_iso": _iso(_now()),
+        "last_check_status": "network_error",
+    })
+    _save_state(state)
+    print(f"!! [SELF_REPO] 检查失败：network_error（{msg}）")
+    if not strict:
+        print("   （双 feed 模式：自仓探测失败不阻断 CORE_REPO 检查；"
+              "可单独重试 check-now --source self）")
+    return 2
+
+
+def _do_check_self(state, strict=True):
+    """SELF_REPO 单源检查：比对本地 root SKILL.md version 与远端发行版本标记。
+
+    判据 = 远端版本 != 本地版本，或远端 HEAD sha 与上次记录不同，或首次检查需核对。
+    pending_sha 按源分键存于 state['sources']['self']；acknowledge 必须带 --source self。
+    网络失败：strict=True 返回 2；strict=False（all 模式）仅告警、由 _do_check_all 归并，
+    不阻断 core 检查（优雅降级）。
+    """
+    view = _source_view(state, "self")
+    print(f"=== 检查本 skill 自身发行（SELF_REPO: {SELF_REPO}）===", flush=True)
+    try:
+        local_version = _local_self_version()
+    except (OSError, RuntimeError) as e:
+        print(f"!! [SELF_REPO] 无法读取本地 root SKILL.md：{e}")
+        return 2 if strict else 0
+
+    try:
+        remote = fetch_self_version(view)
+    except urllib.error.HTTPError as e:
+        if e.code == 304 and view.get("last_known_version"):
+            remote = {"version": view["last_known_version"],
+                      "etag": view.get("version_etag")}
+        else:
+            return _self_fail(state, view, strict, f"http {e.code}")
+    except (urllib.error.URLError, OSError, RuntimeError) as e:
+        return _self_fail(state, view, strict, str(e))
+
+    remote_version = remote["version"]
+    head = fetch_self_head()          # best-effort，失败返回 None
+    sha = head or ("version:" + remote_version)
+    prev_sha = view.get("last_known_sha")
+    prev_version = view.get("last_known_version")
+
+    view.update({
+        "last_check_epoch": _now(),
+        "last_check_iso": _iso(_now()),
+        "last_check_status": "ok",
+        "local_version": local_version,
+        "last_known_version": remote_version,
+        "version_etag": remote.get("etag"),
+        "last_known_sha": head,
+        "last_known_message": f"release {remote_version}",
+    })
+
+    needs_review = (remote_version != local_version) or (head is not None and head != prev_sha)
+    if "pending_sha" not in view and prev_version is None:
+        needs_review = True   # 旧 state 无 self 段：首次检查先要求核对
+    if needs_review:
+        view["pending_sha"] = sha
+
+    if view.get("pending_sha") != sha:
+        print(f"[SELF_REPO] 已是最新：本地 {local_version} / 远端 {remote_version}（{sha[:12]}）")
+        _save_state(state)
+        return 0
+
+    view["last_notified_sha"] = sha
+    _save_state(state)
+    print()
+    print("=== [SELF_REPO] UPDATE_AVAILABLE ===", flush=True)
+    print(f"  本 skill 发行仓库: {SELF_REPO}")
+    print(f"  本地版本        : {local_version}")
+    print(f"  远端版本        : {remote_version}")
+    print(f"  远端 HEAD       : {head or '(git ls-remote 不可用，以版本标记作标识)'}")
+    print(f"  待评估标识      : {sha}")
+    print()
+    print("  处置：这是本 skill 自身发行，不是 A2 提交；按 UPGRADING.md 跨版本流程")
+    print("        人工核对远端 HEAD 与 CHANGELOG 后评估，不要整仓覆盖运行层。")
+    print(f"  评估完成后：acknowledge --source self --sha {sha}")
+    return 1
+
+
+def _do_check_all(state):
+    """双 feed 汇总：分别跑 CORE_REPO（原逻辑）与 SELF_REPO，按源打印并可区分来源。"""
+    print("=== 更新检查（双 feed：SELF_REPO 本 skill 发行 + CORE_REPO A2 参照）===", flush=True)
+    print()
+    print(f"[CORE_REPO] ======== {CORE_REPO}（差异评估来源）========")
+    core_rc = _do_check(state)
+    print()
+    print(f"[SELF_REPO] ======== {SELF_REPO}（本 skill 自身发行）========")
+    self_rc_raw = _do_check_self(state, strict=False)
+    self_skipped = self_rc_raw in (2, 3)
+    self_rc = 0 if self_skipped else self_rc_raw
+    print()
+    print("=== 汇总（按源，可据此区分来源）===")
+    print(f"  [SELF_REPO] {SELF_REPO}: "
+          + ("跳过（自仓探测失败，不阻断）" if self_skipped else _rc_text(self_rc)))
+    print(f"  [CORE_REPO] {CORE_REPO}: {_rc_text(core_rc)}")
+    if core_rc in (2, 3):
+        return core_rc
+    return 1 if (core_rc == 1 or self_rc == 1) else 0
 
 
 def _do_check(state):
@@ -281,7 +492,7 @@ def _do_check(state):
     state["last_notified_sha"] = sha
     _save_state(state)
 
-    print("=== UPDATE_AVAILABLE ===", flush=True)
+    print("=== [CORE_REPO] UPDATE_AVAILABLE ===", flush=True)
     print(f"可信 Fork: {REPO}")
     print(f"  上游版本: {version}")
     print(f"  新 commit: {sha}")
@@ -525,6 +736,15 @@ def cmd_status(args):
         print(f"                 : {state['last_known_message']}")
     print(f"  last_notify  : {state.get('last_notified_sha') or '(never)'}")
     print(f"  pending      : {state.get('pending_sha') or '(none)'}")
+    sv = state.get("sources")
+    self_view = sv.get("self") if isinstance(sv, dict) else None
+    if isinstance(self_view, dict) and self_view:
+        print(f"  --- SELF_REPO: {SELF_REPO} ---")
+        print(f"  self.local_version : {self_view.get('local_version') or '(unknown)'}")
+        print(f"  self.remote_version: {self_view.get('last_known_version') or '(unknown)'}")
+        print(f"  self.last_known_sha: {self_view.get('last_known_sha') or '(unknown)'}")
+        print(f"  self.status        : {self_view.get('last_check_status') or '(unknown)'}")
+        print(f"  self.pending       : {self_view.get('pending_sha') or '(none)'}")
     if state.get("last_check_epoch"):
         next_due = state["last_check_epoch"] + state.get("interval_sec", DEFAULT_INTERVAL)
         if _now() < next_due:
@@ -543,20 +763,28 @@ def cmd_set_interval(args):
 
 
 def cmd_acknowledge(args):
-    state = _load_state()
-    if state.get("pending_sha") and args.sha != state["pending_sha"]:
-        print(f"!! 待评估提交为 {state['pending_sha']}，拒绝确认其他提交", file=sys.stderr)
+    # --source 是新增参数；旧调用点（无该属性）默认 core，行为与单源时代一致。
+    source = getattr(args, "source", "core") or "core"
+    if source == "all":
+        print("!! acknowledge 必须指定单一来源：--source core 或 --source self", file=sys.stderr)
         return 2
-    state["last_notified_sha"] = args.sha
-    if state.get("pending_sha") == args.sha:
-        state["pending_sha"] = None
+    label = SOURCE_LABEL[source]
+    state = _load_state()
+    view = _source_view(state, source)
+    if view.get("pending_sha") and args.sha != view["pending_sha"]:
+        print(f"!! [{label}] 待评估提交为 {view['pending_sha']}，拒绝确认其他提交",
+              file=sys.stderr)
+        return 2
+    view["last_notified_sha"] = args.sha
+    if view.get("pending_sha") == args.sha:
+        view["pending_sha"] = None
     _save_state(state)
-    print(f"已标记 {args.sha[:10]} 为已读，下次检查起将不再重复提醒此 commit")
+    print(f"已标记 [{label}] {args.sha[:10]} 为已读，下次检查起将不再重复提醒此 commit")
     return 0
 
 
 def main():
-    p = argparse.ArgumentParser(description="red-book-skills 上游更新检查")
+    p = argparse.ArgumentParser(description="red-book-skills 双 feed 更新检查")
     p.add_argument("action",
                    choices=["check", "check-now", "status", "diff-local", "set-interval", "acknowledge"])
     p.add_argument("--now", action="store_true",
@@ -564,18 +792,26 @@ def main():
     p.add_argument("seconds", nargs="?", type=int,
                    help="(set-interval 用) 间隔秒数")
     p.add_argument("--sha", help="(acknowledge 用) 标记的 commit sha")
+    p.add_argument("--source", choices=["core", "self", "all"], default=None,
+                   help="(check/check-now/acknowledge 用) 更新源；"
+                        "默认 check=all(双 feed)、acknowledge=core")
     p.add_argument("--local", help="(diff-local 用) 指定本地运行目录，默认 bundled runtime")
     p.add_argument("--json", action="store_true", help="(diff-local 用) 输出 JSON")
     args = p.parse_args()
 
     if args.action == "check":
+        if args.source is None:
+            args.source = "all"
         return cmd_check(args)
     if args.action == "check-now":
         args.now = True
+        if args.source is None:
+            args.source = "all"
         return cmd_check(args)
     if args.action == "status":
         return cmd_status(args)
     if args.action == "diff-local":
+        # 单源语义：只下载 CORE_REPO(A2) 快照比对 bundled runtime，不掺入 self feed
         return cmd_diff_local(args)
     if args.action == "set-interval":
         if not args.seconds:
@@ -585,6 +821,12 @@ def main():
     if args.action == "acknowledge":
         if not args.sha:
             print("!! acknowledge 需要 --sha", file=sys.stderr)
+            return 2
+        if args.source is None:
+            args.source = "core"
+        if args.source == "all":
+            print("!! acknowledge 必须指定单一来源：--source core 或 --source self",
+                  file=sys.stderr)
             return 2
         return cmd_acknowledge(args)
     return 2

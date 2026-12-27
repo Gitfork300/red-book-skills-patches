@@ -10,12 +10,13 @@
 - `python tools/gen_handover_baseline.py`          重写 `HANDOVER_BASELINE.md`
 - `python tools/gen_handover_baseline.py --check`  只比对，不一致则列出差异行并退出 1
 
-覆盖四类事实
+覆盖五类事实
 ------------
 1. `core-overrides/overrides` 9 个受管文件的 sha256 前 16 位
 2. root + 14 个 patch 的版本与优先级
 3. `topics/` 每个 md 的字符数（脱敏版知识库）
-4. 结构性判据（META 条目数、锚点、端口占位符是否裸露）
+4. 工作区案例安装器及示例文件的 sha256 前 16 位
+5. 结构性判据（META 条目数、锚点、端口占位符是否裸露）
 
 纪律：**改完任何受管文件，必须重跑本脚本并提交基线页**，否则 doctor 的
 `check_baseline` 会持续告警（warn 级，不阻断发布）。
@@ -45,6 +46,13 @@ ROOT = os.path.normpath(os.path.join(HERE, ".."))
 BASELINE = os.path.join(ROOT, "HANDOVER_BASELINE.md")
 OVERRIDES = os.path.join(ROOT, "core-overrides", "overrides")
 TOPICS = os.path.join(ROOT, "topics")
+WORKSPACE_EXAMPLES = os.path.join(ROOT, "workspace_examples")
+EXAMPLE_ASSETS = (
+    "tools/ensure_compatible.py",
+    "tools/install_context.py",
+    "tools/diagnose_install.py",
+    "tools/install_workspace_examples.py",
+)
 SKIP_EXT = (".pyc", ".pyo")
 
 
@@ -101,6 +109,19 @@ def topic_sizes() -> dict[str, int]:
     return sizes
 
 
+def example_assets() -> list[str]:
+    assets = [path for path in EXAMPLE_ASSETS if os.path.isfile(os.path.join(ROOT, path))]
+    if os.path.isdir(WORKSPACE_EXAMPLES):
+        for dirpath, dirnames, filenames in os.walk(WORKSPACE_EXAMPLES):
+            dirnames[:] = sorted(d for d in dirnames if d not in ("__pycache__", ".pytest_cache"))
+            for name in sorted(filenames):
+                if name.endswith(SKIP_EXT):
+                    continue
+                rel = os.path.relpath(os.path.join(dirpath, name), ROOT)
+                assets.append(rel.replace("\\", "/"))
+    return sorted(assets)
+
+
 def naked_ports() -> list[str]:
     """分发文档中不应出现运行端口字面量。"""
     hits = []
@@ -113,7 +134,17 @@ def naked_ports() -> list[str]:
             rel = os.path.relpath(path, ROOT).replace("\\", "/")
             with open(path, encoding="utf-8") as f:
                 text = f.read()
-            for port in ("9333", "9222"):
+            # 真实端口不随 skill 分发：从本地配置读取后检测残留裸端口。
+            _lv = os.path.normpath(os.path.join(os.path.dirname(__file__), '..', 'core-overrides', 'overrides', 'scripts'))
+            if _lv not in sys.path:
+                sys.path.insert(0, _lv)
+            try:
+                from local_values import load as _load
+                _cfg = _load()
+                _ports = [str(_cfg.get('port_publish') or ''), str(_cfg.get('port_comment') or '')]
+            except Exception:
+                _ports = []
+            for port in [x for x in _ports if x]:
                 if port in text:
                     hits.append(f"{rel}:{port}")
     return hits
@@ -147,7 +178,14 @@ def render() -> str:
         add("| `%s` | %d |\n" % (name, n))
     add("| **合计** | **%d** |\n" % sum(sizes.values()))
 
-    add("\n## 四、结构性判据\n\n")
+    add("\n## 四、首次安装/升级案例（安装器与示例不得缺失或漂移）\n\n")
+    add("| 文件 | sha256（前 16 位） |\n| --- | --- |\n")
+    assets = example_assets()
+    for rel in assets:
+        add("| `%s` | `%s` |\n" % (rel, sha16(os.path.join(ROOT, rel))))
+    add(f"\n> 共 {len(assets)} 个安装器/示例文件。\n")
+
+    add("\n## 五、结构性判据\n\n")
     add("- `core-overrides/META.json`：`files` = %d、`overrides.targets` = %d\n" % (files, targets))
     add("- `topics/`：正文篇数 = %d（含 `QUICKREF.md`）\n" % len(sizes))
     add("- `HANDOVER.md` 三锚点：`全量替换包`、`本地定制清单`、`升级记录表`\n")

@@ -35,7 +35,12 @@ if not os.path.isfile(PY):
     PY = sys.executable
 CACHE = os.path.join(SKILL, "tmp", "login_status_cache.json")
 FOCUS_PS1 = os.path.join(HELPERS, "xhs_focus.ps1")
-PORT = 9222
+# 本地敏感值（端口）从工作区配置读取，skill 包内零硬编码端口。
+_LOCAL_VALUES = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'core-overrides', 'overrides', 'scripts'))
+if _LOCAL_VALUES not in sys.path:
+    sys.path.insert(0, _LOCAL_VALUES)
+from local_values import port_comment
+PORT = port_comment()
 # 与 publish-interval-guard patch 解耦：仅当编排层显式注入路径时才集成
 GUARD = os.environ.get("XHS_INTERVAL_GUARD")
 

@@ -13,6 +13,7 @@ runtime/scripts/*.png
 
 # ── 日志/状态备份 ────────────────────────────────
 *.bak
+*.bak[0-9]*
 
 # ── 运行时状态与日志（非源码、日抛，不入库）────────────
 # state/*.json 是运行时判据数据（publish_log / update_state / applied /

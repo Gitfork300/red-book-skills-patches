@@ -8,10 +8,10 @@
       "detail_dirs": [
         "topics"
       ],
-  "limit_main": 5500,
-  "limit_main_lines": 90,
-      "limit_detail": 10000,
-      "limit_detail_lines": 260,
+  "limit_main": 7500,
+  "limit_main_lines": 120,
+      "limit_detail": 12000,
+      "limit_detail_lines": 300,
       "anchors": [
         "不要直接改 runtime",
         "D+7",
@@ -24,7 +24,7 @@
       ],
       "optional": true,
       "_anchor_note": "锚点随规则变更同步（2026-09-11）：本体→runtime；间隔 8 分钟→11–32 分钟（2026-10-20 上界由 32 收窄为 22）→8–18（10-22）→**6–14（2026-10-31，锚点同步改为 6–14）**。改 MEMORY.md 相关规则时必须同步这里的词。",
-  "_limit_note": "主入口是铁律速查表，条目随规则增长自然变长。遵循用户调上限优于删条目的约定，将工作区入口上限调整为 5500、详情上限调整为 10000；行数上限保持不变。"
+  "_limit_note": "主入口是铁律速查表，条目随规则增长自然变长。早期按『调上限优于删条目』定为 5500/10000；2026-11-07 用户裁定改为『优先拆分，不靠调上限绕过』；2026-11-27 因 AI 上下文容量提升且多文件贴顶（INSTRUCTIONS 余 7 字符、MEMORY 超 1112），用户裁定分层调整：工作区入口 7500/120、工作区详情 12000/300、其他 L0 8000/200、L1 12000/300。硬规则仍必须留 L0，不得借调上限放任膨胀。"
     },
     {
       "id": "main-skill",
@@ -33,10 +33,10 @@
       "detail_dirs": [
         "references"
       ],
-      "limit_main": 6000,
-      "limit_main_lines": 180,
-      "limit_detail": 9000,
-      "limit_detail_lines": 260,
+      "limit_main": 8000,
+      "limit_main_lines": 200,
+      "limit_detail": 12000,
+      "limit_detail_lines": 300,
       "anchors": [
         "不要直接改本体",
         "6 分钟",
@@ -57,13 +57,13 @@
       "detail_dirs": [
         "refs"
       ],
-      "limit_main": 6000,
-      "limit_main_lines": 180,
-      "limit_detail": 9000,
-      "limit_detail_lines": 260,
+      "limit_main": 8000,
+      "limit_main_lines": 200,
+      "limit_detail": 12000,
+      "limit_detail_lines": 300,
       "anchors": [
         "comment-",
-        "AI展会叻",
+        "<NICKNAME>",
         "36 小时",
         "报名网址",
         "[A1]",
@@ -78,10 +78,10 @@
       "detail_dirs": [
         "refs"
       ],
-      "limit_main": 6000,
-      "limit_main_lines": 180,
-      "limit_detail": 9000,
-      "limit_detail_lines": 260,
+      "limit_main": 8000,
+      "limit_main_lines": 200,
+      "limit_detail": 12000,
+      "limit_detail_lines": 300,
       "anchors": [
         "keep-open",
         "Login confirmed",
@@ -99,10 +99,10 @@
       "detail_dirs": [
         "refs"
       ],
-      "limit_main": 6000,
-      "limit_main_lines": 180,
-      "limit_detail": 9000,
-      "limit_detail_lines": 260,
+      "limit_main": 8000,
+      "limit_main_lines": 200,
+      "limit_detail": 12000,
+      "limit_detail_lines": 300,
       "anchors": [
         "dup_check",
         "双源",
@@ -120,10 +120,10 @@
       "detail_dirs": [
         "refs"
       ],
-      "limit_main": 6000,
-      "limit_main_lines": 180,
-      "limit_detail": 9000,
-      "limit_detail_lines": 260,
+      "limit_main": 8000,
+      "limit_main_lines": 200,
+      "limit_detail": 12000,
+      "limit_detail_lines": 300,
       "anchors": [
         "D+7",
         "免费登记",
@@ -142,10 +142,10 @@
       "detail_dirs": [
         "refs"
       ],
-      "limit_main": 6000,
-      "limit_main_lines": 180,
-      "limit_detail": 9000,
-      "limit_detail_lines": 260,
+      "limit_main": 8000,
+      "limit_main_lines": 200,
+      "limit_detail": 12000,
+      "limit_detail_lines": 300,
       "anchors": [
         "17 项",
         "dup_check",
@@ -165,10 +165,10 @@
       "detail_dirs": [
         "refs"
       ],
-      "limit_main": 6000,
-      "limit_main_lines": 180,
-      "limit_detail": 9000,
-      "limit_detail_lines": 260,
+      "limit_main": 8000,
+      "limit_main_lines": 200,
+      "limit_detail": 12000,
+      "limit_detail_lines": 300,
       "anchors": [
         "只陈述事实",
         "200–600",
@@ -186,10 +186,10 @@
       "detail_dirs": [
         "refs"
       ],
-      "limit_main": 6000,
-      "limit_main_lines": 180,
-      "limit_detail": 9000,
-      "limit_detail_lines": 260,
+      "limit_main": 8000,
+      "limit_main_lines": 200,
+      "limit_detail": 12000,
+      "limit_detail_lines": 300,
       "anchors": [
         "25 篇",
         "4 小时",
@@ -207,10 +207,10 @@
       "detail_dirs": [
         "refs"
       ],
-      "limit_main": 6000,
-      "limit_main_lines": 180,
-      "limit_detail": 9000,
-      "limit_detail_lines": 260,
+      "limit_main": 8000,
+      "limit_main_lines": 200,
+      "limit_detail": 12000,
+      "limit_detail_lines": 300,
       "anchors": [
         "裸域名",
         "20",
@@ -228,10 +228,10 @@
       "detail_dirs": [
         "refs"
       ],
-      "limit_main": 6000,
-      "limit_main_lines": 180,
-      "limit_detail": 9000,
-      "limit_detail_lines": 260,
+      "limit_main": 8000,
+      "limit_main_lines": 200,
+      "limit_detail": 12000,
+      "limit_detail_lines": 300,
       "anchors": [
         "官方宣传图",
         "80%",
@@ -247,10 +247,10 @@
       "detail_dirs": [
         "refs"
       ],
-      "limit_main": 6000,
-      "limit_main_lines": 180,
-      "limit_detail": 9000,
-      "limit_detail_lines": 260,
+      "limit_main": 8000,
+      "limit_main_lines": 200,
+      "limit_detail": 12000,
+      "limit_detail_lines": 300,
       "anchors": [
         "360–840",
         "reserve",

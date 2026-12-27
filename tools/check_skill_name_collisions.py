@@ -24,8 +24,8 @@
 用法：
   python tools/check_skill_name_collisions.py [--all] [--root <dir>]
     --all            打印全部已扫描文件（默认只报告问题）
-    --root <dir>     扫描指定技能根目录（默认 ~/.workbuddy/skills；
-                     项目级技能目录、临时测试目录用这个）
+    --root <dir>     扫描指定技能根目录（默认从当前 Skill 安装位置探测；
+                     无法探测时回退 ~/.workbuddy/skills）
 
 退出码：0=无内容冲突 / 1=存在内容不一致的撞名 / 2=错误
 """
@@ -37,7 +37,15 @@ import sys
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-SKILLS_ROOT = os.path.join(os.path.expanduser("~"), ".workbuddy", "skills")
+try:
+    from install_context import inspect_skill_root
+except ModuleNotFoundError:
+    from tools.install_context import inspect_skill_root
+
+_INSTALL_CONTEXT = inspect_skill_root()
+SKILLS_ROOT = _INSTALL_CONTEXT["skills_root"] or os.path.join(
+    os.path.expanduser("~"), ".workbuddy", "skills"
+)
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv"}
 
 

@@ -73,6 +73,7 @@ from chrome_launcher import ensure_chrome, restart_chrome
 from cdp_publish import XiaohongshuPublisher, CDPError
 from image_downloader import ImageDownloader
 from run_lock import SingleInstanceError, single_instance
+from local_values import port_comment
 
 
 MAX_TIMING_JITTER_RATIO = 0.7
@@ -792,8 +793,8 @@ def main():
     parser.add_argument(
         "--port",
         type=int,
-        default=9222,
-        help="CDP remote debugging port (default: 9222)",
+        default=port_comment(),
+        help="CDP remote debugging port (default: from local config)",
     )
 
     args = parser.parse_args()

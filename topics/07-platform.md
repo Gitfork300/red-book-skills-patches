@@ -157,6 +157,12 @@ cd <skill>/red-book-skills-patches/publish-loop-guard/helpers
 - `writing-facts-only` 原「适用范围」误含「评论」，已收窄为"仅已发布笔记"（历史上的一处作用域泄漏）。
 - 权威细则：`SYSTEMS.md` 第三节
 
+## 评论巡检舆情交叉指针
+
+评论/私信巡检必须把「是否回复」与「是否舆情」分开判定；L1 内容质疑/纠错须至少核对两个独立来源，
+转载合并算一个来源；L1/L2 均须单独登记，未闭环事项在收尾时提醒用户。
+本页只保留交叉指针，判级、登记与处置以 `comment-reply-guard` 铁律 39 和 `refs/06-rules-detail.md` §40 为准。
+
 ## 登录态判据（2026-10-13 B-042 沉淀）
 
 **两个登录态彼此独立**：
@@ -176,6 +182,15 @@ cd <skill>/red-book-skills-patches/publish-loop-guard/helpers
 - ⚠️ **发布页 UI 显示「已登录」是缓存假象**，不能作判据（10-24 页面显示登录中，实际 461 全败）
 - 处置：停链（防继续烧草稿）→ `cdp_publish.py --port <PORT_PUBLISH> login` 开 QR 页 → 用户扫码 →
   恢复后起 `_watchdog_<MMDD>.py` 续跑；default（<PORT_PUBLISH>）/comment（<PORT_COMMENT>）账号隔离，不能互借
+
+### 缓存假象与短信登录（2026-12-04 实测补记）
+
+- `check-login` 可能打印 `Using cached login status (age=119m)` 后返回通过，
+  **不代表 creator 会话仍有效**。提交被拒（`Publish click produced no submission response`）时，
+  跳过缓存直连 creator 裸域：落 `/login` 即确诊；`publish/publish` 页能渲染侧边栏只是 SPA 缓存。
+- 登录页可能**只有短信验证码登录、没有二维码**；此时 AI 无法代登录，须提示用户本机登录。
+  停链防继续堆草稿 → 释放失败 reserve → 挂一次性 automation（约 +3h）在登录后补发并复读核验。
+- 缓存文件不在 skill runtime/tmp，相对路径 `rm` 无效；用自建探针（绕过 login cache 直连）判活最稳。
 
 ## quote-info：判「是不是向我方提问」（2026-10-13 定）
 

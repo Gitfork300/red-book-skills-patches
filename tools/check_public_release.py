@@ -4,6 +4,16 @@
 
 只检查当前工作树和 Git 索引，不联网，不读取或输出敏感值。
 业务标题、活动名称和规则文本允许保留；登录态、凭据和运行日志必须阻断。
+
+两种部署形态（2026-11-07 适配）
+--------------------------------
+1. **Git 仓库 / 公开发布前**（默认）：必须有 `.git`，用 `git ls-files` 检查已跟踪
+   路径；仓库不存在或 git 不可用一律 FAIL，不允许降级。维护方把本机目录手工
+   复制到 Git 仓库后，就在这个形态下跑本门禁。
+2. **本机复制包 / 日常运行**（`--allow-non-git`）：本机 skill 常是逐文件复制的
+   目录，没有 `.git`。此时跳过 tracked-path 检查，但仍执行 `check_files()` 的
+   全树内容扫描（凭据 + 机器专属路径）；`doctor.py` 用此模式做本机体检。
+   该开关**只给本机用**，复制到 Git 仓库后必须不带此开关重跑一次。
 """
 from __future__ import annotations
 
@@ -32,6 +42,7 @@ SECRET_PATTERN = re.compile(
 )
 MACHINE_PATH_PATTERN = re.compile(
     r"(?i)(?:\b[A-Z]:[\\/](?:Users|Documents and Settings)[\\/](?!<)[^\\/\s<>`\"']+"
+    r"|(?:^|/)[a-z]/(?:Users|Documents and Settings)/(?!<)[^/\s<>`\"']+"
     r"|\bD:[\\/]VS-SKILL(?:[\\/]|$))"
 )
 
@@ -57,9 +68,13 @@ def git(*args: str) -> list[str] | None:
     return [line for line in result.stdout.splitlines() if line]
 
 
-def check_paths() -> list[str]:
+def check_paths(allow_non_git: bool = False) -> list[str]:
     tracked = git("ls-files")
     if tracked is None:
+        if allow_non_git:
+            print("WARN 非 Git 部署：跳过 tracked-path 检查；全树内容扫描仍执行。"
+                  "公开发布前须在 Git 仓库内不带 --allow-non-git 重跑本门禁。")
+            return []
         raise RuntimeError("无法检查 Git 已跟踪文件；请确认 Git 可用且当前目录为仓库")
     findings = []
     for path in tracked:
@@ -103,10 +118,14 @@ def check_files() -> tuple[list[str], int]:
 def main() -> int:
     parser = argparse.ArgumentParser(description="公开发布前本地安全门禁")
     parser.add_argument("--quiet", action="store_true", help="只输出失败项")
+    parser.add_argument(
+        "--allow-non-git", action="store_true",
+        help="本机复制包部署（无 .git）时跳过 tracked-path 检查；公开发布前不得使用",
+    )
     args = parser.parse_args()
 
     try:
-        path_findings = check_paths()
+        path_findings = check_paths(allow_non_git=args.allow_non_git)
     except RuntimeError as exc:
         print(f"FAIL {exc}", file=sys.stderr)
         return 2

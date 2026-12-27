@@ -30,7 +30,7 @@
 
 环境变量：
   XHS_SKILL_DIR   运行层目录，默认本仓库 runtime/
-  XHS_CDP_HOST / XHS_CDP_PORT   默认 127.0.0.1 / 9222
+  XHS_CDP_HOST / XHS_CDP_PORT   默认 127.0.0.1 / <PORT_COMMENT>
 """
 from __future__ import annotations
 
@@ -42,6 +42,12 @@ import sys
 from datetime import datetime, timedelta
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# 本地敏感值（端口）从工作区配置读取，skill 包内零硬编码端口。
+_LOCAL_VALUES = os.path.normpath(os.path.join(HERE, '..', '..', 'core-overrides', 'overrides', 'scripts'))
+if _LOCAL_VALUES not in sys.path:
+    sys.path.insert(0, _LOCAL_VALUES)
+from local_values import port_comment
+
 PATCH_ROOT = os.path.normpath(os.path.join(HERE, ".."))          # <patch>/publish-loop-guard
 PATCHES_ROOT = os.path.normpath(os.path.join(PATCH_ROOT, ".."))  # <skills>/red-book-skills-patches
 SKILLS_ROOT = os.path.normpath(os.path.join(PATCHES_ROOT, ".."))
@@ -54,7 +60,7 @@ SKILL_DIR = (
 SKILL_SCRIPTS = os.path.join(SKILL_DIR, "scripts")
 
 HOST = os.environ.get("XHS_CDP_HOST", "127.0.0.1")
-PORT = int(os.environ.get("XHS_CDP_PORT", "9222"))
+PORT = int(os.environ.get("XHS_CDP_PORT", port_comment()))
 
 
 def _ensure_venv_runtime() -> None:
@@ -127,7 +133,7 @@ def main() -> int:
     rows, err = fetch_first_page()
     if err:
         print(f"[recent] !! 无法读取平台列表：{err}", file=sys.stderr)
-        print("[recent] 提示：确认 Chrome 调试实例在跑（9222）、登录有效。", file=sys.stderr)
+        print("[recent] 提示：确认 Chrome 调试实例在跑（<PORT_COMMENT>）、登录有效。", file=sys.stderr)
         return 2
 
     kept = [r for r in rows if _within_days(r["time"], args.days)]

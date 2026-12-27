@@ -2,16 +2,17 @@
   "upstream_repo": "Gitfork300/xiaohongshu-skills-A2",
   "baseline_commit": "b043748282a57e347c52f517dfb59819121134ab",
   "baseline_date": "2026-05-23T16:14:35Z",
-  "captured_at": "2026-11-06T18:56:25+08:00",
+  "captured_at": "2026-12-27T19:22:19+08:00",
   "hash_algo": "sha256(行尾归一化为 LF 且去 BOM 后)",
   "purpose": "A2 与本地 Windows 兼容运行层架构不同；仅对记录的一对一或映射源路径进行哈希监测，不代表 A2 文件可直接覆盖本地同名文件",
   "notes": [
-    "2026-11-06 补登记 scripts/run_lock.py：该文件一直随覆盖层分发并在 applied.json 中，却漏在本清单外，导致判断「run_lock 是上游改的还是本地改的」时无依据。现按既有 upstream_absent 模式补入。"
+    "2026-11-06 补登记 scripts/run_lock.py：该文件一直随覆盖层分发并在 applied.json 中，却漏在本清单外，导致判断「run_lock 是上游改的还是本地改的」时无依据。现按既有 upstream_absent 模式补入。",
+    "2026-11-27 新增 scripts/local_values.py：本地敏感值读取 helper，配合敏感信息本地化分割"
   ],
   "files": {
     "INSTRUCTIONS.md": {
       "upstream_sha256": "e01604d830c13d92c568a8a6237d7071e04bc49cfe2217a8a466203789ab6a99",
-      "override_sha256": "75694350ecda19c14d86f293017ce1ef6b4b10f35f4ac4c77de69f4fab1a35f5"
+      "override_sha256": "2be05c40e0c85e3c297cc68188188991bd28ce21437bb7e51c341248f8b5d0ce"
     },
     "scripts/cdp_publish.py": {
       "upstream_sha256": null,
@@ -21,19 +22,19 @@
         "scripts/xhs/cdp.py": "6c10344720aa5aff841722d0dfe35059ecfddbaea1333cf8d945f6138f8d4aed",
         "scripts/xhs/errors.py": "5c84dda75c91c75a772f709e42bbbd09d3a725d6a528eacaceb2dd68646af86b"
       },
-      "override_sha256": "b05d7a26d1e6344955ac46028208344ceb05f2869a51868fda4d9e662b209f29"
+      "override_sha256": "e33b53beeeec6f3ff9f3f35d59de8951c0bf25108eafba16653cf0fcf06bcb1c"
     },
     "scripts/chrome_launcher.py": {
       "upstream_sha256": null,
       "upstream_absent": true,
       "mapping_note": "A2 has no standalone chrome_launcher.py; browser lifecycle is organized in other modules and has no one-to-one file mapping",
-      "override_sha256": "f18a82d73f41fdedc02e995c077fe898c73ecc741907efa0636910b5956154c0"
+      "override_sha256": "3dcf538aecf6d2b2904f581c8c4c0a42a553213154a487b086fd4a2a1c7eccaf"
     },
     "scripts/publish_pipeline.py": {
       "upstream_sha256": null,
       "upstream_absent": true,
       "mapping_note": "A2 publication is split across scripts/xhs modules and does not have a directly comparable pipeline file",
-      "override_sha256": "8759ad5c25db5d8d1349266b92227a1382810fd0a1388d9dcb06cd8d7a3b609b"
+      "override_sha256": "5e9e175a7f62965a8a0fa945a0fc62bcb3fd4146240d29b36a6d38993b330df3"
     },
     "scripts/run_lock.py": {
       "upstream_sha256": null,
@@ -46,13 +47,13 @@
       "upstream_sha256": null,
       "upstream_absent": true,
       "mapping_note": "Local operational reference; no same-purpose A2 path is tracked for file-level comparison",
-      "override_sha256": "f819e33533020c8c457178949fa2bcbda84f8ff5f946ba4a4357c934e1b02d74"
+      "override_sha256": "27d126814a8ccc3f43e70635381e045704b5ed0ec417a5d3373378b105474c87"
     },
     "references/03-constraints.md": {
       "upstream_sha256": null,
       "upstream_absent": true,
       "mapping_note": "Local operational reference; no same-purpose A2 path is tracked for file-level comparison",
-      "override_sha256": "eb4e3d6f740e510a3a4f99baed04fb05a973a45dd453a6022244fa2c6f040f39"
+      "override_sha256": "241675e63af954321ce0a704141ddad3d4b3d3624ccd80194efe3c0943335770"
     },
     "references/04-pitfalls.md": {
       "upstream_sha256": null,
@@ -64,7 +65,14 @@
       "upstream_sha256": null,
       "upstream_absent": true,
       "mapping_note": "Local synchronization reference; not a direct A2 counterpart",
-      "override_sha256": "a0ee0efe7b630268ff7469375aa5669b26f30caaf5539064ac21c8e2aa6ac7a3"
+      "override_sha256": "681ff08161127a7677fe26e4491a74475bf14b819b179317b3f98508151c7426"
+    },
+    "scripts/local_values.py": {
+      "upstream_sha256": null,
+      "upstream_absent": true,
+      "mapping_note": "纯本地新增（本地敏感值读取 helper）；A2 无同名文件。真实端口/路径/昵称不随 skill 分发，从工作区 _skill_local.json 读取",
+      "override_sha256": "f7539fb79a519b21387c12dc02e16db288906b0793a054960b23fedf920f3223",
+      "added_at": "2026-11-27"
     }
   }
 }

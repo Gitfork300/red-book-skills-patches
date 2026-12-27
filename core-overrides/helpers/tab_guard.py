@@ -10,12 +10,12 @@
 **本脚本**是它的独立版，用于：收口清理、巡检、发布链之外的人工处置、验证效果。
 
 用户铁律（2026-10-25）：「任何阶段的浏览器页签都不要超过 10，避免卡顿」。
-  9222 = 评论实例（profile=comment，www.xiaohongshu.com）
-  9333 = 发布实例（profile=default，creator.xiaohongshu.com）
+  <PORT_COMMENT> = 评论实例（profile=comment，www.xiaohongshu.com）
+  <PORT_PUBLISH> = 发布实例（profile=default，creator.xiaohongshu.com）
 
 规则（与内建守卫完全一致，默认双实例全局口径）：
-  - 9222 + 9333 合计 **≥ 10** → 触发；回收至 **≤ 9**（给新建 tab 留余量）；
-  - 每实例保留最新 N 个（9333=3：发布/verify 在用的 tab 永远最新；9222=1：
+  - <PORT_COMMENT> + <PORT_PUBLISH> 合计 **≥ 10** → 触发；回收至 **≤ 9**（给新建 tab 留余量）；
+  - 每实例保留最新 N 个（发布=3：发布/verify 在用的 tab 永远最新；评论=1：
     notification 着陆页），只回收保留数之后的旧页；`/json/list` 顺序 = 创建顺序；
   - **受保护不关**：`creator.xiaohongshu.com/login`（可能正用于人工扫码）；
   - 每实例至少留 1 个 page（关掉最后一个 tab 会导致 Chrome 整体退出）；
@@ -30,14 +30,23 @@
 
 用法：
   python tab_guard.py                      # 只读报告（双实例全局）
-  python tab_guard.py --port 9222          # 只看/清评论实例（单实例模式）
+  python tab_guard.py --port <PORT_COMMENT>  # 只看/清评论实例（单实例模式）
   python tab_guard.py --apply              # 执行全局清理
   python tab_guard.py --max 10 --apply     # 自定义阈值
+  python tab_guard.py --max 3 --apply      # 收敛到 3（B-164 后 keep-after 自动跟随 max）
 
 退出码：0 = 未超阈值 / 已清理完成；1 = 超过阈值（只读模式下提醒需清理）；2 = Chrome 不可达。
 """
 import argparse
+import os
 import sys
+
+# 本地敏感值（端口）从工作区配置读取，skill 包内零硬编码端口。
+_HELPERS = os.path.dirname(os.path.abspath(__file__))
+_LOCAL_VALUES = os.path.join(_HELPERS, "..", "overrides", "scripts")
+if _LOCAL_VALUES not in sys.path:
+    sys.path.insert(0, os.path.normpath(_LOCAL_VALUES))
+from local_values import port_comment, port_publish
 
 try:
     import requests
@@ -50,8 +59,9 @@ PROTECTED = (
     "https://creator.xiaohongshu.com/login",
 )
 
-PORTS = (9222, 9333)                 # 9222=评论实例  9333=发布实例
-KEEP_NEWEST = {9222: 1, 9333: 3}     # 每实例保留的最新页数（其余可回收）
+_pub_port, _com_port = port_publish(), port_comment()
+PORTS = (_com_port, _pub_port)       # 评论实例 + 发布实例（本地配置读取）
+KEEP_NEWEST = {_com_port: 1, _pub_port: 3}   # 每实例保留的最新页数（其余可回收）
 DEFAULT_MAX = 10                     # 全局合计上限（用户铁律）
 DEFAULT_KEEP_AFTER = 9               # 回收后总量（给新建 tab 留 1 个余量）
 
@@ -85,6 +95,12 @@ def main():
                     help="回收后全局合计（默认 9，给新建 tab 留余量）")
     ap.add_argument("--apply", action="store_true", help="真正执行关闭")
     a = ap.parse_args()
+
+    # B-164（2026-11-16 收尾发现）：--max 小于 --keep-after 默认值（9）时，
+    # 下方 `total - ok <= keep_after` 会在第一次判断即成立 → 打印「将关闭 N 个」
+    # 却实际关闭 0 个（`--max 3 --apply` 实测 closed=0）。此处把回收目标收敛到 max，
+    # 语义变为「按 --max 收敛」，未显式传 --keep-after 时不再被默认值反噬。
+    a.keep_after = min(a.keep_after, a.max)
 
     ports = (a.port,) if a.port else PORTS
     snap = snapshot(ports)

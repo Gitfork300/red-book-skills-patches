@@ -1,7 +1,7 @@
 {
   "name": "daily-closeout-guard",
   "system": "shared",
-  "version": "1.4.1",
+  "version": "1.4.3",
   "patch_for": "red-book-skills",
   "applies_to_main_version": ">=0.1.0",
   "priority": 60,

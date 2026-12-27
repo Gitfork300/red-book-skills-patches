@@ -32,10 +32,26 @@ Python 直接依赖为 `requests`、`websockets`、`opencv-python` 和 `Pillow`�
 git clone https://github.com/Gitfork300/red-book-skills-patches.git
 Set-Location red-book-skills-patches
 py -3 tools\setup_runtime.py
+.\.venv\Scripts\python.exe tools\diagnose_install.py
+if ($LASTEXITCODE -ne 0) { throw "宿主路径不兼容；按黑窗提示先完成 Skill 修复。" }
 .\.venv\Scripts\python.exe tools\init_runtime.py
-.\.venv\Scripts\python.exe tools\init_workspace.py  # 仅新业务工作区；已有 memory 时拒绝覆盖
+$workspace = if ($env:XHS_WORKSPACE) { $env:XHS_WORKSPACE } else { "C:\xhs" }
+$memory = Join-Path $workspace ".workbuddy\memory"
+if (-not (Test-Path $memory)) {
+    .\.venv\Scripts\python.exe tools\init_workspace.py --workspace $workspace
+    if ($LASTEXITCODE -ne 0) { throw "工作区初始化失败；保留现有内容并检查错误。" }
+} else {
+    Write-Host "检测到已有 memory 目录，跳过初始化并保留现有内容。"
+}
 .\.venv\Scripts\python.exe tools\check_env.py --fix-hint
 ```
+
+每台机器默认使用自己的本地 `C:\xhs`，可用 `XHS_WORKSPACE` 改成本机其他目录；不要复制其他机器的状态、账号或登录态。
+`ensure_compatible.py` 会在首次安装/升级时补齐本机非敏感案例，不覆盖已存在文件。首次业务操作前按自检完成准备，
+并在可见浏览器中扫描二维码登录自己的账号。
+安装诊断从脚本实际所在目录识别 WorkBuddy/Doubao 等技能目录；发现与当前路径约定不匹配时会停止写入并在黑窗输出企业 AI 修复提示词。
+本机运行配置和覆盖安装流程见 [`helpenvo.md`](./helpenvo.md)。
+已知安装、环境及故障修复指引见 [`help/README.md`](./help/README.md)。
 
 GitHub 仓库只发布源码和规则，不包含 `.venv/`。更新已有安装时应原位更新受跟踪文件，
 保留原目录中的 `.venv/`；不要先删除安装目录再重新 clone。新机器完整步骤、
@@ -58,6 +74,7 @@ Set-Location runtime
 | [`core-overrides/`](./core-overrides/) | 运行层受管覆盖文件及应用、验证工具 |
 | 各 Patch 目录 | 专项规则、辅助脚本、版本元数据和状态说明 |
 | [`tools/`](./tools/) | 安装、兼容性、文档、版本与发布安全检查 |
+| [`workspace_examples/`](./workspace_examples/) | 首次准备和简易草稿案例模板（安装时复制到本机工作区） |
 | [`tests/`](./tests/) | 自动化回归测试 |
 
 ## 维护与验证

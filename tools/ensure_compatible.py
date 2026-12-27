@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Activate the bundled runtime only after its local compatibility gates pass."""
+"""Install missing local examples and activate the bundled runtime after its gates pass."""
 from __future__ import annotations
 
 import argparse
@@ -23,6 +23,7 @@ PATCH_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_MAIN = PATCH_ROOT / "runtime"
 APPLY = PATCH_ROOT / "core-overrides" / "helpers" / "apply_overrides.py"
 POST_SYNC = PATCH_ROOT / "tools" / "post_sync_check.py"
+EXAMPLES_INSTALLER = PATCH_ROOT / "tools" / "install_workspace_examples.py"
 CACHE = PATCH_ROOT / "state" / "compatibility.json"
 
 
@@ -178,6 +179,10 @@ def _save_cache(main: Path, fingerprint: str) -> None:
     temporary.replace(cache)
 
 
+def install_workspace_examples() -> subprocess.CompletedProcess[str]:
+    return run([sys.executable, str(EXAMPLES_INSTALLER)])
+
+
 def apply_and_verify() -> tuple[bool, str]:
     # 先清掉覆盖层里的编译缓存（自愈）：.pyc 内嵌路径与 mtime，
     # 混入清单会造成永久 DRIFTED，是本门禁最常见的假故障源。
@@ -220,14 +225,20 @@ def main() -> int:
                         help="忽略本机兼容缓存并重新执行完整门禁")
     args = parser.parse_args()
 
-    if not APPLY.exists() or not POST_SYNC.exists():
-        return fail("Patch 文件不完整：缺少 core-overrides 或 post_sync_check")
+    if not APPLY.exists() or not POST_SYNC.exists() or not EXAMPLES_INSTALLER.exists():
+        return fail("Patch 文件不完整：缺少 core-overrides、post_sync_check 或 workspace examples installer")
     main_root = resolve_main(args.main)
     for error in (check_upstream_root(main_root),):
         if error:
             return fail(error)
 
     os.environ["RED_BOOK_SKILLS_ROOT"] = str(main_root)
+    examples = install_workspace_examples()
+    if examples.returncode != 0:
+        return fail(examples.stdout or examples.stderr or "无法安装本机工作区示例")
+    if examples.stdout.strip():
+        print(examples.stdout.strip())
+
     fingerprint = _fingerprint(main_root)
     if not args.refresh and _load_cache(main_root, fingerprint):
         print("OK red-book-skills-patch active (cached compatibility check)")
