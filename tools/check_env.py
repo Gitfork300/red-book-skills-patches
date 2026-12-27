@@ -45,25 +45,24 @@ except ModuleNotFoundError:
 # 端口约定（与 topics/ 文档里的占位符一致；本机实例请按实际情况覆盖）
 ENV_PORT_PUBLISH = "XHS_CDP_PORT_PUBLISH"   # 发布实例端口（文档占位 <PORT_PUBLISH>）
 ENV_PORT_COMMENT = "XHS_CDP_PORT_COMMENT"   # 评论实例端口（文档占位 <PORT_COMMENT>）
-# 真实端口不随 skill 分发：从工作区本地配置读取，缺失时返回 None（体检查报 WARN）。
+# 真实端口不随 skill 分发：由本机配置解析器统一验证。
 _LOCAL_VALUES = os.path.normpath(os.path.join(os.path.dirname(__file__), '..', 'core-overrides', 'overrides', 'scripts'))
 if _LOCAL_VALUES not in sys.path:
     sys.path.insert(0, _LOCAL_VALUES)
 
 
-def _local_port(key, env_name):
-    v = os.environ.get(env_name)
-    if v:
-        return int(v)
+def check_ports() -> tuple[bool, str]:
+    """Validate every local value required by browser automation."""
     try:
-        from local_values import load as _load
-        return _load().get(key)
-    except Exception:
-        return None
-
-
-DEFAULT_PORT_PUBLISH = _local_port('port_publish', ENV_PORT_PUBLISH)
-DEFAULT_PORT_COMMENT = _local_port('port_comment', ENV_PORT_COMMENT)
+        from local_values import validate
+        validate()
+    except (ImportError, OSError, RuntimeError, TypeError, ValueError, AttributeError) as exc:
+        detail = str(exc).rstrip("。.! ")
+        return False, (
+            f"本机运行配置缺失或无效：{detail}。请按 helpenvo.md 第 3 节配置，"
+            "然后运行 runtime\\scripts\\local_values.py 验证。"
+        )
+    return True, "发布/评论端口、昵称及 default/publish/comment Profile 均已配置"
 
 
 def _workspace_candidates() -> list[str]:
@@ -185,27 +184,13 @@ def check_chrome() -> tuple[bool, str]:
     return False, "未找到 Chrome/Chromium，浏览器自动化需要本机安装 Chrome"
 
 
-def check_ports() -> tuple[bool, str]:
-    """端口变量：未设环境变量则回退默认值，不算缺失，但提示当前生效值。"""
-    pub = os.environ.get(ENV_PORT_PUBLISH, str(DEFAULT_PORT_PUBLISH))
-    com = os.environ.get(ENV_PORT_COMMENT, str(DEFAULT_PORT_COMMENT))
-    note = []
-    if ENV_PORT_PUBLISH not in os.environ:
-        note.append(f"发布端口取本地配置 {DEFAULT_PORT_PUBLISH}（可设 {ENV_PORT_PUBLISH} 覆盖）")
-    if ENV_PORT_COMMENT not in os.environ:
-        note.append(f"评论端口取本地配置 {DEFAULT_PORT_COMMENT}（可设 {ENV_PORT_COMMENT} 覆盖）")
-    if note:
-        return True, f"端口生效值 发布={pub} 评论={com}（" + "；".join(note) + "）"
-    return True, f"端口生效值 发布={pub} 评论={com}"
-
-
 CHECKS = [
     ("python", "Python 版本", check_python),
     ("venv", "虚拟环境", check_venv),
     ("workspace", "业务工作区", check_workspace),
     ("workspace-anchor", "工作区结构", check_workspace_anchor),
     ("chrome", "Chrome/Chromium", check_chrome),
-    ("ports", "实例端口", check_ports),
+    ("ports", "本机运行配置", check_ports),
 ]
 
 
@@ -248,6 +233,9 @@ def main() -> int:
                     print("  确保工作区含 .workbuddy\\memory\\MEMORY.md 与 xhs_publish\\")
                 if any(r["id"] == "chrome" for r in missing):
                     print("  安装 Chrome/Chromium 后重跑本脚本")
+                if any(r["id"] == "ports" for r in missing):
+                    print("  按 helpenvo.md 第 3 节建立本机 _skill_local.json（不要复制其他机器的配置）")
+                    print("  .\\.venv\\Scripts\\python.exe runtime\\scripts\\local_values.py")
         else:
             print("结论：OK 环境与变量全部就绪")
     return 1 if missing else 0

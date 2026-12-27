@@ -6,6 +6,11 @@
 
 本仓库自包含运行所需代码，不依赖同级安装另一份主 Skill。日常运行不需要访问 GitHub；浏览器自动化需要本机安装 Chrome 或 Chromium。
 
+## 最新更新
+
+**1.3.26（2026-12-27）**：环境自检现在会验证本机发布/评论端口、昵称和三个浏览器 Profile；旧版动态任务树已明确标为历史规则。
+首次配置步骤见 [`helpenvo.md`](./helpenvo.md)，完整变更见 [`CHANGELOG.md`](./CHANGELOG.md)。
+
 ## 功能概览
 
 - **独立运行**：发布执行代码和参考文档位于 [`runtime/`](./runtime/)，由本仓库统一维护。
@@ -43,7 +48,6 @@ if (-not (Test-Path $memory)) {
 } else {
     Write-Host "检测到已有 memory 目录，跳过初始化并保留现有内容。"
 }
-.\.venv\Scripts\python.exe tools\check_env.py --fix-hint
 ```
 
 每台机器默认使用自己的本地 `C:\xhs`，可用 `XHS_WORKSPACE` 改成本机其他目录；不要复制其他机器的状态、账号或登录态。
@@ -52,6 +56,14 @@ if (-not (Test-Path $memory)) {
 安装诊断从脚本实际所在目录识别 WorkBuddy/Doubao 等技能目录；发现与当前路径约定不匹配时会停止写入并在黑窗输出企业 AI 修复提示词。
 本机运行配置和覆盖安装流程见 [`helpenvo.md`](./helpenvo.md)。
 已知安装、环境及故障修复指引见 [`help/README.md`](./help/README.md)。
+
+完成 [`helpenvo.md`](./helpenvo.md) 第 3 节的本机配置后，再运行完整配置与环境检查：
+
+```powershell
+.\.venv\Scripts\python.exe runtime\scripts\local_values.py
+if ($LASTEXITCODE -ne 0) { throw "本机运行配置无效；按帮助提示修复后再继续。" }
+.\.venv\Scripts\python.exe tools\check_env.py --fix-hint
+```
 
 GitHub 仓库只发布源码和规则，不包含 `.venv/`。更新已有安装时应原位更新受跟踪文件，
 保留原目录中的 `.venv/`；不要先删除安装目录再重新 clone。新机器完整步骤、

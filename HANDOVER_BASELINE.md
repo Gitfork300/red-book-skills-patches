@@ -1,5 +1,5 @@
 # 交接基线（机器可核对）
-> 生成：由 `tools/gen_handover_baseline.py` 自动产出｜root 1.3.25
+> 生成：由 `tools/gen_handover_baseline.py` 自动产出｜root 1.3.26
 > 用途：`HANDOVER.md` 的**可核对副本**。全量替换后按本页逐行比对，任何一行不符即停并回滚。
 > 纪律：改完任何受管文件必须 `python tools/gen_handover_baseline.py` 重跑本页，否则记录与实物脱钩。
 
@@ -14,7 +14,7 @@
 | `references/05-patches-upstream.md` | `681ff08161127a76` |
 | `scripts/cdp_publish.py` | `688008449327de2a` |
 | `scripts/chrome_launcher.py` | `c18cac27a1039350` |
-| `scripts/local_values.py` | `f7539fb79a519b21` |
+| `scripts/local_values.py` | `d70be50eb709a83c` |
 | `scripts/publish_pipeline.py` | `b42fcb14a8bb9f73` |
 | `scripts/run_lock.py` | `f49e32fb898d6922` |
 
@@ -24,7 +24,7 @@
 
 | 组件 | 版本 | 优先级 |
 | --- | --- | --- |
-| root `SKILL.md` | 1.3.25 | — |
+| root `SKILL.md` | 1.3.26 | — |
 | `core-overrides` | 1.5.6 | 2 |
 | `update-checker` | 1.5.1 | 5 |
 | `windows-sandbox-workaround` | 1.7.1 | 10 |
@@ -48,7 +48,7 @@
 | `01-architecture.md` | 3888 |
 | `02-timeliness.md` | 1715 |
 | `03-publish-rhythm.md` | 8644 |
-| `03a-rhythm-details.md` | 2532 |
+| `03a-rhythm-details.md` | 2723 |
 | `04-content-redlines.md` | 6048 |
 | `05-covers.md` | 8288 |
 | `06-pitfalls.md` | 8817 |
@@ -61,7 +61,7 @@
 | `13-deadline.md` | 2528 |
 | `14-group-rules.md` | 2029 |
 | `QUICKREF.md` | 4257 |
-| **合计** | **94943** |
+| **合计** | **95134** |
 
 ## 四、首次安装/升级案例（安装器与示例不得缺失或漂移）
 
